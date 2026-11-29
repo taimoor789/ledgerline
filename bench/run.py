@@ -225,8 +225,9 @@ async def main(args: argparse.Namespace) -> int:
         for r in c["runs"]
         if r["checks"]["invariant_violations"] or not r["checks"]["entries_match_ok_responses"]
     ]
+    # 503s under contention are a result to report, not a harness failure, except in smoke.
     worst_error_rate = max(c["median"]["error_rate"] for c in cells)
-    if bad or worst_error_rate > args.max_error_rate:
+    if bad or (args.smoke and worst_error_rate > args.max_error_rate):
         print(f"FAILED: {len(bad)} runs failed checks, worst error rate {worst_error_rate}")
         return 1
     return 0
@@ -244,7 +245,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--duration", type=int, default=30, help="seconds per measured run")
     p.add_argument("--warmup", type=int, default=10, help="seconds of discarded load per run")
     p.add_argument("--accounts", type=int, default=1000)
-    p.add_argument("--max-error-rate", type=float, default=0.01)
+    p.add_argument("--max-error-rate", type=float, default=0.01, help="smoke only")
     p.add_argument("--allow-dirty", action="store_true")
     p.add_argument("--smoke", action="store_true", help="one short cell, for CI")
     args = p.parse_args(argv)
