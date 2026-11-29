@@ -12,7 +12,9 @@ from hypothesis import HealthCheck, settings
 from testcontainers.community.postgres import PostgresContainer
 
 from ledgerline.api.app import create_app
+from ledgerline.config import Settings
 from ledgerline.db import create_pool
+from ledgerline.ledger.concurrency import Strategy
 
 IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
 TABLES = "accounts, journal_entries, postings, account_balances, idempotency_keys, audit_log"
@@ -66,6 +68,9 @@ def db() -> Iterator[Db]:
         migrate(d.admin)
         with psycopg.connect(d.admin, autocommit=True) as conn:
             conn.execute("CREATE ROLE ledger_api LOGIN PASSWORD 'ledger_api' IN ROLE ledger_writer")
+            # Fast deadlock detection, so a broken lock order fails tests quickly.
+            conn.execute("ALTER SYSTEM SET deadlock_timeout = '50ms'")
+            conn.execute("SELECT pg_reload_conf()")
         yield d
 
 
@@ -83,7 +88,7 @@ async def admin(db: Db) -> AsyncIterator[asyncpg.Pool]:
 
 @pytest.fixture(scope="session")
 async def pool(db: Db) -> AsyncIterator[asyncpg.Pool]:
-    p = await create_pool(db.writer, 1, 25)
+    p = await create_pool(db.writer, 1, 60)
     yield p
     await p.close()
 
@@ -93,8 +98,22 @@ async def clean(admin: asyncpg.Pool) -> None:
     await admin.execute(truncate_sql())
 
 
+def app_settings(strategy: Strategy, max_attempts: int = 100) -> Settings:
+    # Generous attempts make concurrent outcomes deterministic; exhaustion is tested apart.
+    return Settings(database_url="unused", transfer_strategy=strategy, max_attempts=max_attempts)
+
+
+@pytest.fixture(params=list(Strategy), ids=[s.value for s in Strategy])
+def strategy(request: pytest.FixtureRequest) -> Strategy:
+    s: Strategy = request.param
+    return s
+
+
 @pytest.fixture
-async def client(pool: asyncpg.Pool, clean: None) -> AsyncIterator[httpx.AsyncClient]:
-    transport = httpx.ASGITransport(app=create_app(pool=pool))
+async def client(
+    pool: asyncpg.Pool, clean: None, strategy: Strategy
+) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app(app_settings(strategy), pool=pool)
+    transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c

@@ -25,9 +25,10 @@ from hypothesis.stateful import (
 
 from ledgerline.api.app import create_app
 from ledgerline.db import create_pool
+from ledgerline.ledger.concurrency import Strategy
 from ledgerline.ledger.consistency import find_violations
 from ledgerline.money import MAX_AMOUNT, AccountType, normal_sign
-from tests.conftest import Db, truncate_sql
+from tests.conftest import Db, app_settings, truncate_sql
 
 pytestmark = pytest.mark.db
 
@@ -78,14 +79,14 @@ class Sent:
     text: str
 
 
-def make_machine(db: Db) -> type[RuleBasedStateMachine]:
+def make_machine(db: Db, strategy: Strategy) -> type[RuleBasedStateMachine]:
     class LedgerMachine(RuleBasedStateMachine):
         def __init__(self) -> None:
             super().__init__()
             self.loop = asyncio.new_event_loop()
             self.run(self._truncate())
             self.pool = self.run(create_pool(db.writer, 1, 2))
-            app = create_app(pool=self.pool)
+            app = create_app(app_settings(strategy), pool=self.pool)
             self.client = httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="http://test"
             )
@@ -311,8 +312,9 @@ def make_machine(db: Db) -> type[RuleBasedStateMachine]:
     return LedgerMachine
 
 
-def test_ledger_state_machine(db: Db) -> None:
+@pytest.mark.parametrize("strategy", list(Strategy), ids=[s.value for s in Strategy])
+def test_ledger_state_machine(db: Db, strategy: Strategy) -> None:
     SEEN.clear()
-    run_state_machine_as_test(make_machine(db))
+    run_state_machine_as_test(make_machine(db, strategy))
     print(dict(sorted(SEEN.items())))
     assert not MUST_SEE - SEEN.keys(), f"never exercised: {sorted(MUST_SEE - SEEN.keys())}"
