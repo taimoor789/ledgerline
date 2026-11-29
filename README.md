@@ -4,7 +4,7 @@ A PostgreSQL double-entry ledger service with idempotent transfers and strict ba
 
 All data is synthetic (IBM AML synthetic transactions). No real customer data.
 
-Status: in progress. Week 1 (ledger core) is done; results and design notes land with each milestone.
+Status: in progress. Ledger core and concurrency strategies are done; results and design notes land with each milestone.
 
 ## Ledger core
 
@@ -12,6 +12,16 @@ Status: in progress. Week 1 (ledger core) is done; results and design notes land
 - Postings are signed and debit-positive. A deferred constraint trigger checks every entry at commit: at least two postings, matching currencies, zero sum per currency.
 - Every write takes an `Idempotency-Key`. The key, the ledger rows and the stored response commit in one transaction. Retries replay the stored response; reusing a key with a different body returns 422.
 - The API role can insert and read, never update or delete history. Corrections are reversing entries.
+
+## Concurrency
+
+Three interchangeable strategies keep concurrent transfers from overdrawing an account (`LEDGERLINE_TRANSFER_STRATEGY`):
+
+- `locking`: READ COMMITTED, balance rows locked `FOR UPDATE` in account-id order.
+- `serializable`: SERIALIZABLE isolation, no explicit locks; conflicts abort and retry.
+- `optimistic`: READ COMMITTED, updates succeed only if the row version is unchanged; otherwise retry.
+
+Every strategy updates balances in account-id order, so none can deadlock. Retries wrap the whole idempotent transaction with jittered backoff; running out of attempts returns 503 and stores nothing. Each write response reports its retries in `X-Ledger-Retries`.
 
 ## Run locally
 
@@ -34,6 +44,17 @@ curl -X POST localhost:8000/accounts -H 'Idempotency-Key: a2' -H 'content-type: 
 curl -i -X POST localhost:8000/transfers -H 'Idempotency-Key: t1' -H 'content-type: application/json' \
   -d '{"from_account_id":1,"to_account_id":2,"amount":2500,"currency":"USD"}'
 ```
+
+## Benchmarks
+
+```sh
+docker compose up -d --wait postgres
+uv run python -m bench.run            # strategy x contention x VUs, 3 runs each
+uv run python -m bench.run --smoke    # one short cell, as in CI
+```
+
+The runner builds the API image, runs Postgres, the API and k6 in Docker with fixed CPU limits, reseeds before every run, and verifies the ledger after each one.
+Each result file records the git SHA, machine, Postgres settings and parameters.
 
 ## Tests
 
