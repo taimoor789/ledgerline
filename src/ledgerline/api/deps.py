@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from ledgerline.db import Conn
 from ledgerline.ledger import idempotency
+from ledgerline.ledger.concurrency import Policy, Strategy
 
 Work = Callable[[Conn], Awaitable[dict[str, Any]]]
 
@@ -15,6 +16,15 @@ Work = Callable[[Conn], Awaitable[dict[str, Any]]]
 def pool(request: Request) -> asyncpg.Pool:
     p: asyncpg.Pool = request.app.state.pool
     return p
+
+
+def policy(request: Request) -> Policy:
+    p: Policy = request.app.state.policy
+    return p
+
+
+def strategy(request: Request) -> Strategy:
+    return policy(request).strategy
 
 
 async def idempotent_write(
@@ -36,6 +46,9 @@ async def idempotent_write(
         key=valid_key,
         req_hash=req_hash,
         handler=handler,
+        policy=policy(request),
     )
-    headers = {"Idempotent-Replayed": "true"} if outcome.replayed else {}
+    headers = {"X-Ledger-Retries": idempotency.retries_header(outcome.retries)}
+    if outcome.replayed:
+        headers["Idempotent-Replayed"] = "true"
     return JSONResponse(outcome.body, status_code=outcome.status, headers=headers)

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from ledgerline.api.routes import accounts, entries, transfers
 from ledgerline.config import Settings
 from ledgerline.db import create_pool
+from ledgerline.ledger.concurrency import Policy
 from ledgerline.ledger.errors import LedgerError, RequestError
 
 
@@ -21,6 +22,7 @@ def create_app(settings: Settings | None = None, pool: asyncpg.Pool | None = Non
             return
         s = settings or Settings()
         app.state.client_id = s.client_id
+        app.state.policy = _policy(s)
         app.state.pool = await create_pool(s.database_url, s.pool_min_size, s.pool_max_size)
         try:
             yield
@@ -31,10 +33,11 @@ def create_app(settings: Settings | None = None, pool: asyncpg.Pool | None = Non
     if pool is not None:
         app.state.pool = pool
         app.state.client_id = settings.client_id if settings else "default"
+        app.state.policy = _policy(settings) if settings else Policy()
 
     @app.exception_handler(RequestError)
     async def _request_error(_: Request, exc: RequestError) -> JSONResponse:
-        return JSONResponse(exc.body(), status_code=exc.status)
+        return JSONResponse(exc.body(), status_code=exc.status, headers=exc.headers)
 
     @app.exception_handler(LedgerError)
     async def _ledger_error(_: Request, exc: LedgerError) -> JSONResponse:
@@ -44,3 +47,7 @@ def create_app(settings: Settings | None = None, pool: asyncpg.Pool | None = Non
     app.include_router(transfers.router)
     app.include_router(entries.router)
     return app
+
+
+def _policy(settings: Settings) -> Policy:
+    return Policy(strategy=settings.transfer_strategy, max_attempts=settings.max_attempts)
