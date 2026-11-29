@@ -24,7 +24,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src tests migrations
+      - run: uv run mypy src tests migrations bench
 
   test:
     runs-on: ubuntu-latest
@@ -39,6 +39,22 @@ jobs:
       - run: uv sync --locked
       - run: docker pull pgvector/pgvector:0.8.7-pg18-trixie
       - run: uv run pytest --cov --cov-report=term
+
+  smoke:
+    # Builds the API image, runs it against Postgres, and drives 30s of k6 load.
+    # Shared runners are too noisy for real numbers; this only checks errors and invariants.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: docker compose up -d --wait postgres
+      - run: uv run python -m bench.run --smoke
+      - if: failure()
+        run: docker compose --profile api logs api --tail 100
 
   secrets:
     runs-on: ubuntu-latest
