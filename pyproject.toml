@@ -64,7 +64,8 @@ markers = ["db: needs a Postgres container"]
 addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
-source = ["src/ledgerline"]
+source = ["src/ledgerline", "bench"]
+omit = ["bench/run.py", "bench/meta.py"]
 branch = true
 
 [tool.coverage.report]

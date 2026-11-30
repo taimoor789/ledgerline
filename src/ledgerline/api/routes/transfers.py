@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
-from ledgerline.api.deps import idempotent_write
+from ledgerline.api.deps import idempotent_write, strategy
 from ledgerline.api.schemas import TransferCreate
 from ledgerline.db import Conn
 from ledgerline.ledger import service
@@ -25,6 +25,7 @@ async def create_transfer(
             currency=body.currency,
             memo=body.memo,
             effective_at=body.effective_at,
+            strategy=strategy(request),
         )
 
     return await idempotent_write(request, idempotency_key, body, work)

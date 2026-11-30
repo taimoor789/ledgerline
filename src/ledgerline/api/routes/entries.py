@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
-from ledgerline.api.deps import idempotent_write
+from ledgerline.api.deps import idempotent_write, strategy
 from ledgerline.api.schemas import EntryCreate, ReversalCreate
 from ledgerline.db import Conn
 from ledgerline.ledger import service
@@ -24,7 +24,12 @@ async def create_entry(
 
     async def work(conn: Conn) -> dict[str, object]:
         return await service.post_entry(
-            conn, legs=legs, memo=body.memo, effective_at=body.effective_at, action="entry"
+            conn,
+            legs=legs,
+            memo=body.memo,
+            effective_at=body.effective_at,
+            action="entry",
+            strategy=strategy(request),
         )
 
     return await idempotent_write(request, idempotency_key, body, work)
@@ -40,6 +45,8 @@ async def reverse_entry(
     payload = body or ReversalCreate()
 
     async def work(conn: Conn) -> dict[str, object]:
-        return await service.reverse(conn, entry_id=entry_id, memo=payload.memo)
+        return await service.reverse(
+            conn, entry_id=entry_id, memo=payload.memo, strategy=strategy(request)
+        )
 
     return await idempotent_write(request, idempotency_key, payload, work)

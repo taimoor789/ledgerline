@@ -8,6 +8,7 @@ from typing import Any
 import asyncpg
 
 from ledgerline.db import Conn
+from ledgerline.ledger.concurrency import Strategy, VersionConflict
 from ledgerline.ledger.errors import (
     AccountNotFound,
     AccountNotOpen,
@@ -32,54 +33,77 @@ class Leg:
 
 
 @dataclass(frozen=True)
-class _Locked:
+class _Account:
     type: AccountType
     currency: str
     status: str
     allow_negative: bool
     balance: int
+    version: int
 
 
-async def _lock_accounts(conn: Conn, ids: list[int]) -> dict[int, _Locked]:
-    # Fixed lock order (ascending id) so two transfers can't deadlock each other.
-    rows = await conn.fetch(
-        """
-        SELECT a.id, a.type::text AS type, a.currency, a.status, a.allow_negative, b.balance
-        FROM ledger.account_balances b
-        JOIN ledger.accounts a ON a.id = b.account_id
-        WHERE b.account_id = ANY($1::bigint[])
-        ORDER BY b.account_id
-        FOR UPDATE OF b
-        """,
-        sorted(ids),
-    )
-    locked = {
-        int(r["id"]): _Locked(
+_READ = """
+    SELECT a.id, a.type::text AS type, a.currency, a.status, a.allow_negative,
+           b.balance, b.version
+    FROM ledger.account_balances b
+    JOIN ledger.accounts a ON a.id = b.account_id
+    WHERE b.account_id = ANY($1::bigint[])
+    ORDER BY b.account_id
+"""
+_READ_LOCKED = _READ.rstrip() + "\n    FOR UPDATE OF b\n"
+
+_UPDATE = """
+    UPDATE ledger.account_balances
+    SET balance = balance + $2, version = version + 1, updated_at = now()
+    WHERE account_id = $1
+"""
+_UPDATE_IF_VERSION = _UPDATE.rstrip() + " AND version = $3\n"
+
+
+async def _read_accounts(conn: Conn, ids: list[int], *, lock: bool) -> dict[int, _Account]:
+    # Locked reads lock rows in ascending id order, so transfers can't deadlock.
+    rows = await conn.fetch(_READ_LOCKED if lock else _READ, sorted(ids))
+    found = {
+        int(r["id"]): _Account(
             type=AccountType(r["type"]),
             currency=str(r["currency"]),
             status=str(r["status"]),
             allow_negative=bool(r["allow_negative"]),
             balance=int(r["balance"]),
+            version=int(r["version"]),
         )
         for r in rows
     }
-    missing = sorted(set(ids) - locked.keys())
+    missing = sorted(set(ids) - found.keys())
     if missing:
         raise AccountNotFound(f"account {missing[0]} not found")
-    return locked
+    return found
 
 
-def _check(locked: dict[int, _Locked], legs: list[Leg], deltas: dict[int, int]) -> None:
-    for account_id in sorted(locked):
-        if locked[account_id].status != "open":
-            raise AccountNotOpen(f"account {account_id} is {locked[account_id].status}")
-    for leg in legs:
-        if locked[leg.account_id].currency != leg.currency:
-            raise CurrencyMismatch(
-                f"account {leg.account_id} is {locked[leg.account_id].currency}, not {leg.currency}"
-            )
+async def _apply_deltas(
+    conn: Conn, accounts: dict[int, _Account], deltas: dict[int, int], strategy: Strategy
+) -> None:
+    # One row at a time in ascending id order: a fixed order means no deadlocks.
     for account_id in sorted(deltas):
-        acct = locked[account_id]
+        if strategy is Strategy.OPTIMISTIC:
+            args = (account_id, deltas[account_id], accounts[account_id].version)
+            status = await conn.execute(_UPDATE_IF_VERSION, *args)
+        else:
+            status = await conn.execute(_UPDATE, account_id, deltas[account_id])
+        if status != "UPDATE 1":
+            raise VersionConflict(f"account {account_id} changed concurrently")
+
+
+def _check(accounts: dict[int, _Account], legs: list[Leg], deltas: dict[int, int]) -> None:
+    for account_id in sorted(accounts):
+        if accounts[account_id].status != "open":
+            raise AccountNotOpen(f"account {account_id} is {accounts[account_id].status}")
+    for leg in legs:
+        have = accounts[leg.account_id].currency
+        if have != leg.currency:
+            raise CurrencyMismatch(f"account {leg.account_id} is {have}, not {leg.currency}")
+    for account_id in sorted(deltas):
+        acct = accounts[account_id]
         after = normal_balance(acct.type, acct.balance + deltas[account_id])
         if after < 0 and not acct.allow_negative:
             raise InsufficientFunds(f"account {account_id} would go to {after}")
@@ -92,14 +116,17 @@ async def post_entry(
     memo: str | None,
     effective_at: datetime | None,
     action: str,
+    strategy: Strategy = Strategy.LOCKING,
     reverses_entry_id: int | None = None,
 ) -> dict[str, Any]:
     deltas: dict[int, int] = defaultdict(int)
     for leg in legs:
         deltas[leg.account_id] += leg.amount
 
-    locked = await _lock_accounts(conn, list(deltas))
-    _check(locked, legs, deltas)
+    accounts = await _read_accounts(conn, list(deltas), lock=strategy is Strategy.LOCKING)
+    _check(accounts, legs, deltas)
+    # Balances first: under OPTIMISTIC and SERIALIZABLE a lost race fails before the inserts.
+    await _apply_deltas(conn, accounts, deltas, strategy)
 
     try:
         entry = await conn.fetchrow(
@@ -129,17 +156,6 @@ async def post_entry(
         [leg.currency for leg in legs],
         entry["effective_at"],
     )
-    await conn.execute(
-        """
-        UPDATE ledger.account_balances b
-        SET balance = b.balance + d.delta, version = b.version + 1, updated_at = now()
-        FROM unnest($1::bigint[], $2::bigint[]) AS d(account_id, delta)
-        WHERE b.account_id = d.account_id
-        """,
-        list(deltas),
-        list(deltas.values()),
-    )
-
     body = {
         "entry_id": entry_id,
         "memo": memo,
@@ -181,6 +197,7 @@ async def transfer(
     currency: str,
     memo: str | None,
     effective_at: datetime | None,
+    strategy: Strategy = Strategy.LOCKING,
 ) -> dict[str, Any]:
     """Move `amount` of normal-side balance from one account to another of the same side."""
     types = await _account_types(conn, [from_account_id, to_account_id])
@@ -192,7 +209,12 @@ async def transfer(
         Leg(to_account_id, sign * amount, currency),
     ]
     return await post_entry(
-        conn, legs=legs, memo=memo, effective_at=effective_at, action="transfer"
+        conn,
+        legs=legs,
+        memo=memo,
+        effective_at=effective_at,
+        action="transfer",
+        strategy=strategy,
     )
 
 
@@ -203,7 +225,9 @@ async def _raise_if_reversed(conn: Conn, entry_id: int) -> None:
         raise AlreadyReversed(f"entry {entry_id} is already reversed")
 
 
-async def reverse(conn: Conn, *, entry_id: int, memo: str | None) -> dict[str, Any]:
+async def reverse(
+    conn: Conn, *, entry_id: int, memo: str | None, strategy: Strategy = Strategy.LOCKING
+) -> dict[str, Any]:
     original = await conn.fetchrow(
         "SELECT effective_at, reverses_entry_id FROM ledger.journal_entries WHERE id = $1",
         entry_id,
@@ -225,10 +249,12 @@ async def reverse(conn: Conn, *, entry_id: int, memo: str | None) -> dict[str, A
     )
     legs = [Leg(int(p["account_id"]), -int(p["amount"]), str(p["currency"])) for p in postings]
 
-    # A concurrent reversal holds these same locks until it commits, so re-check once we
-    # hold them. Otherwise the loser can fail on funds and store the wrong final answer.
-    await _lock_accounts(conn, sorted({leg.account_id for leg in legs}))
-    await _raise_if_reversed(conn, entry_id)
+    if strategy is Strategy.LOCKING:
+        # A concurrent reversal holds these locks until it commits, so re-check once we hold
+        # them, or the loser fails on funds and stores the wrong final answer. The other
+        # strategies abort the loser instead, and its retry stops at the early check.
+        await _read_accounts(conn, [leg.account_id for leg in legs], lock=True)
+        await _raise_if_reversed(conn, entry_id)
 
     return await post_entry(
         conn,
@@ -236,6 +262,7 @@ async def reverse(conn: Conn, *, entry_id: int, memo: str | None) -> dict[str, A
         memo=memo if memo is not None else f"reversal of entry {entry_id}",
         effective_at=None,
         action="reverse",
+        strategy=strategy,
         reverses_entry_id=entry_id,
     )
 
