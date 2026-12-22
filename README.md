@@ -33,7 +33,7 @@ Every strategy updates balances in account-id order, so none can deadlock. Retri
 - The data has no starting balances, so each account gets the smallest opening deposit that keeps it from going negative at any point in its history.
 - AML labels stay in the `ingest` schema, never in ledger tables.
 
-Postings are partitioned by UTC day (`ledger.ensure_postings_partitions`). Read endpoints:
+Postings are partitioned by UTC day (`ledger.ensure_postings_partitions`), with a covering `(account, time)` index for statements and a BRIN index on time for sub-day windows. Read queries are planned with their real parameters: a cached generic plan can't tell a busy account from a quiet one. Read endpoints:
 
 - `GET /accounts/{id}/statement?limit=&cursor=&from=&to=`: newest first, keyset pagination, so a deep page costs the same as the first.
 - `GET /accounts/{id}/activity`: per-day debits, credits and net change.
