@@ -19,6 +19,8 @@ def test_up_down_up(db: Db) -> None:
 
     migrate(url)
     assert has_schema()
+    with psycopg.connect(url) as conn:
+        conn.execute("SELECT ledger.ensure_postings_partitions('2022-09-01', '2022-09-03')")
     migrate(url, "base", down=True)
     assert not has_schema()
     migrate(url)

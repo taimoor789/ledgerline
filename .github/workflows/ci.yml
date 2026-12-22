@@ -53,6 +53,10 @@ jobs:
       - run: uv sync --locked
       - run: docker compose up -d --wait postgres
       - run: uv run python -m bench.run --smoke
+      # Synthetic IBM-format file: exercises the ingest and query harnesses end to end.
+      - run: uv run python -m tests.aml_model "$RUNNER_TEMP/aml.csv" 3000
+      - run: uv run python -m bench.ingest "$RUNNER_TEMP/aml.csv" --fresh
+      - run: uv run python -m bench.queries --runs 2 --warmup 1 --deep 100 --day 2022-09-02T00:00:00+00:00
       - if: failure()
         run: docker compose --profile api logs api --tail 100
 

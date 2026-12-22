@@ -19,6 +19,7 @@ from ledgerline.ledger.errors import (
     EntryNotFound,
     IncompatibleAccounts,
     InsufficientFunds,
+    UnknownCurrency,
 )
 from ledgerline.money import AccountType, direction_of, normal_balance, normal_sign
 
@@ -289,6 +290,8 @@ async def create_account(
         )
     except asyncpg.UniqueViolationError:
         raise DuplicateAccount(f"account {external_ref!r} already exists") from None
+    except asyncpg.ForeignKeyViolationError:
+        raise UnknownCurrency(f"currency {currency!r} is not supported") from None
     assert row is not None
     account_id = int(row["id"])
     await conn.execute(

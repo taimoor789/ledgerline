@@ -12,6 +12,9 @@ PG_SETTINGS = (
     "server_version",
     "max_connections",
     "shared_buffers",
+    "work_mem",
+    "max_wal_size",
+    "max_parallel_workers_per_gather",
     "synchronous_commit",
     "deadlock_timeout",
     "default_transaction_isolation",
@@ -36,6 +39,8 @@ def machine() -> dict[str, Any]:
         info["cpu"] = _run("sysctl", "-n", "machdep.cpu.brand_string")
         info["cores"] = int(_run("sysctl", "-n", "hw.ncpu"))
         info["memory_bytes"] = int(_run("sysctl", "-n", "hw.memsize"))
+        # Battery power can throttle the CPU; numbers from different sources don't compare.
+        info["power_source"] = _run("pmset", "-g", "batt").splitlines()[0]
     docker = json.loads(_run("docker", "info", "--format", "{{json .}}"))
     info["docker"] = {
         "server_version": docker.get("ServerVersion"),

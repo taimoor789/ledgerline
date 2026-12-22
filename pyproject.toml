@@ -43,7 +43,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "S", "PT"]
 ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106", "S107", "S608"]
+"tests/**" = ["S105", "S106", "S107", "S311", "S608"]
 "migrations/**" = ["S608"]
 
 [tool.mypy]
@@ -65,7 +65,7 @@ addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
 source = ["src/ledgerline", "bench"]
-omit = ["bench/run.py", "bench/meta.py"]
+omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py"]
 branch = true
 
 [tool.coverage.report]
