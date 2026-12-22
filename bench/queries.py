@@ -251,7 +251,21 @@ async def main(args: argparse.Namespace) -> int:
             await conn.execute(f"SET enable_partition_pruning = {'on' if on else 'off'}")
             return {"enable_partition_pruning": on}
 
+        async def plan_cache(mode: str) -> dict[str, Any]:
+            await conn.execute(f"SET plan_cache_mode = {mode}")
+            return {"plan_cache_mode": mode}
+
         result_experiments: dict[str, Any] = {}
+        result_experiments["plan_cache"] = await experiment(
+            conn,
+            "plan_cache",
+            {m: partial(plan_cache, m) for m in ("force_generic_plan", "force_custom_plan")},
+            [statement_q[0], statement_q[2], statement_q[1], statement_q[5]],
+            args,
+            plans,
+        )
+        # The API plans read queries with their real values; measure the same way.
+        await plan_cache("force_custom_plan")
         result_experiments["statement_index"] = await experiment(
             conn,
             "statement_index",
@@ -374,7 +388,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--database", default="ledgerline_aml")
     p.add_argument("--runs", type=int, default=20)
     p.add_argument("--warmup", type=int, default=3)
-    p.add_argument("--deep", type=int, default=10_000, help="postings to skip for deep pages")
+    p.add_argument("--deep", type=int, default=100_000, help="postings to skip for deep pages")
     p.add_argument("--day", default="2022-09-05T00:00:00+00:00", help="UTC day for range queries")
     p.add_argument("--allow-dirty", action="store_true")
     return p.parse_args(argv)
