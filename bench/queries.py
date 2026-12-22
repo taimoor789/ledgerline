@@ -44,6 +44,7 @@ TIME_INDEXES = {
     "btree": "CREATE INDEX postings_time ON ledger.postings (effective_at)",
     "brin": "CREATE INDEX postings_time ON ledger.postings USING brin (effective_at)",
 }
+SHIPPED_TIME = TIME_INDEXES["brin"]
 
 STATEMENT = """
     SELECT id, entry_id, effective_at, amount FROM ledger.postings
@@ -283,7 +284,7 @@ async def main(args: argparse.Namespace) -> int:
             args,
             plans,
         )
-        await time_variant(None)
+        await time_variant(SHIPPED_TIME)
         result_experiments["partition_pruning"] = await experiment(
             conn,
             "partition_pruning",
@@ -331,7 +332,7 @@ async def main(args: argparse.Namespace) -> int:
         pg = await meta.postgres(conn)
     finally:
         await conn.execute("RESET enable_partition_pruning")
-        await set_index(conn, "postings_time", None)
+        await set_index(conn, "postings_time", SHIPPED_TIME)
         await set_index(conn, "postings_account_statement", SHIPPED)
         await conn.execute("DROP SCHEMA IF EXISTS bench CASCADE")
         await conn.close()
