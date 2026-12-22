@@ -4,7 +4,7 @@ A PostgreSQL double-entry ledger service with idempotent transfers and strict ba
 
 All data is synthetic (IBM AML synthetic transactions). No real customer data.
 
-Status: in progress. Ledger core and concurrency strategies are done; results and design notes land with each milestone.
+Status: in progress. Ledger core, concurrency strategies and bulk loading are done; results and design notes land with each milestone.
 
 ## Ledger core
 
@@ -22,6 +22,22 @@ Three interchangeable strategies keep concurrent transfers from overdrawing an a
 - `optimistic`: READ COMMITTED, updates succeed only if the row version is unchanged; otherwise retry.
 
 Every strategy updates balances in account-id order, so none can deadlock. Retries wrap the whole idempotent transaction with jittered backoff; running out of attempts returns 503 and stores nothing. Each write response reports its retries in `X-Ledger-Retries`.
+
+## Data and queries
+
+`ledgerline.ingest.aml` loads an IBM AML transactions CSV into the ledger. The data is the Kaggle dataset *IBM Transactions for Anti Money Laundering*; put `HI-Small_Trans.csv` (5.1M transactions) in `data/raw/`.
+
+- `COPY` into a temp table, then validate every row before writing anything. Amounts convert exactly to minor units; a row that would need rounding rejects the file.
+- Set-based inserts in chunks, one transaction each, so the balance trigger still checks every entry. A file is identified by its SHA-256: reloading is a no-op and a stopped load resumes.
+- One ledger account per (bank, account, currency). Cross-currency payments balance in each currency through an FX clearing account.
+- The data has no starting balances, so each account gets the smallest opening deposit that keeps it from going negative at any point in its history.
+- AML labels stay in the `ingest` schema, never in ledger tables.
+
+Postings are partitioned by UTC day (`ledger.ensure_postings_partitions`). Read endpoints:
+
+- `GET /accounts/{id}/statement?limit=&cursor=&from=&to=`: newest first, keyset pagination, so a deep page costs the same as the first.
+- `GET /accounts/{id}/activity`: per-day debits, credits and net change.
+- `GET /accounts/{id}/counterparties`: other customer accounts in the same entries, by volume.
 
 ## Run locally
 
@@ -53,7 +69,14 @@ uv run python -m bench.run            # strategy x contention x VUs, 3 runs each
 uv run python -m bench.run --smoke    # one short cell, as in CI
 ```
 
-The runner builds the API image, runs Postgres, the API and k6 in Docker with fixed CPU limits, reseeds before every run, and verifies the ledger after each one.
+Bulk load and read-query experiments (index variants, BRIN vs B-tree, partition pruning, balance strategies), each run on a loaded database with `EXPLAIN (ANALYZE, BUFFERS)` plans saved:
+
+```sh
+uv run python -m bench.ingest data/raw/HI-Small_Trans.csv --fresh --rowwise 20000
+uv run python -m bench.queries
+```
+
+The transfer runner builds the API image, runs Postgres, the API and k6 in Docker with fixed CPU limits, reseeds before every run, and verifies the ledger after each one.
 Each result file records the git SHA, machine, Postgres settings and parameters.
 
 ## Tests
