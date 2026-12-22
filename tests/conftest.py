@@ -17,7 +17,11 @@ from ledgerline.db import create_pool
 from ledgerline.ledger.concurrency import Strategy
 
 IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
-TABLES = "accounts, journal_entries, postings, account_balances, idempotency_keys, audit_log"
+TABLES = (
+    "ledger.accounts, ledger.journal_entries, ledger.postings, ledger.account_balances,"
+    " ledger.idempotency_keys, ledger.audit_log,"
+    " ingest.files, ingest.aml_transactions, ingest.opening_balances"
+)
 
 settings.register_profile("ci", max_examples=50, stateful_step_count=30, deadline=None)
 settings.register_profile("dev", max_examples=200, stateful_step_count=30, deadline=None)
@@ -75,8 +79,7 @@ def db() -> Iterator[Db]:
 
 
 def truncate_sql() -> str:
-    tables = ", ".join(f"ledger.{t.strip()}" for t in TABLES.split(","))
-    return f"TRUNCATE {tables} RESTART IDENTITY CASCADE"
+    return f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"
 
 
 @pytest.fixture(scope="session")

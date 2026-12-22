@@ -24,6 +24,15 @@ FORBIDDEN = [
     "SET session_replication_role = replica",
     "CREATE OR REPLACE FUNCTION ledger.assert_entry_valid(bigint) RETURNS void"
     " LANGUAGE sql AS 'SELECT'",
+    "CREATE TABLE ledger.postings_19990101 PARTITION OF ledger.postings"
+    " FOR VALUES FROM ('1999-01-01') TO ('1999-01-02')",
+    "ALTER TABLE ledger.postings DETACH PARTITION ledger.postings_default",
+    "UPDATE ledger.currencies SET exponent = 0",
+    "INSERT INTO ledger.currencies VALUES ('XXX', 2)",
+    "UPDATE ingest.aml_transactions SET is_laundering = true",
+    "UPDATE ingest.files SET sha256 = repeat('0', 64)",
+    "DELETE FROM ingest.files",
+    "DELETE FROM ingest.opening_balances",
 ]
 
 
@@ -38,7 +47,7 @@ async def test_everything_owned_by_ledger_owner(admin: asyncpg.Pool) -> None:
         """
         SELECT c.relname, pg_get_userbyid(c.relowner) AS owner
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'ledger' AND c.relkind IN ('r', 'p', 'i', 'I', 'S')
+        WHERE n.nspname IN ('ledger', 'ingest') AND c.relkind IN ('r', 'p', 'i', 'I', 'S')
         """
     )
     assert owners
@@ -52,3 +61,20 @@ async def test_writer_is_not_superuser_or_owner(pool: asyncpg.Pool) -> None:
     assert row is not None
     assert not any(row.values())
     assert not await pool.fetchval("SELECT pg_has_role(current_user, 'ledger_owner', 'MEMBER')")
+
+
+async def test_partitions_made_by_the_writer_belong_to_the_owner(
+    pool: asyncpg.Pool, admin: asyncpg.Pool, clean: None
+) -> None:
+    await pool.execute("SELECT ledger.ensure_postings_partitions('1990-01-01', '1990-01-02')")
+    owner = await admin.fetchval(
+        "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE relname = 'postings_19900102'"
+    )
+    assert owner == "ledger_owner"
+    # Idempotent, and bounded so a typo can't create thousands of tables.
+    assert (
+        await pool.fetchval("SELECT ledger.ensure_postings_partitions('1990-01-01', '1990-01-02')")
+        == 0
+    )
+    with pytest.raises(asyncpg.InvalidParameterValueError):
+        await pool.execute("SELECT ledger.ensure_postings_partitions('1990-01-01', '1992-01-01')")

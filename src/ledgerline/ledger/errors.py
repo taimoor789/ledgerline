@@ -43,6 +43,11 @@ class IncompatibleAccounts(LedgerError):
     code = "incompatible_accounts"
 
 
+class UnknownCurrency(LedgerError):
+    status = 422
+    code = "unknown_currency"
+
+
 class DuplicateAccount(LedgerError):
     code = "duplicate_account"
 
