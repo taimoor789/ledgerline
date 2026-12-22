@@ -39,6 +39,8 @@ def machine() -> dict[str, Any]:
         info["cpu"] = _run("sysctl", "-n", "machdep.cpu.brand_string")
         info["cores"] = int(_run("sysctl", "-n", "hw.ncpu"))
         info["memory_bytes"] = int(_run("sysctl", "-n", "hw.memsize"))
+        # Battery power can throttle the CPU; numbers from different sources don't compare.
+        info["power_source"] = _run("pmset", "-g", "batt").splitlines()[0]
     docker = json.loads(_run("docker", "info", "--format", "{{json .}}"))
     info["docker"] = {
         "server_version": docker.get("ServerVersion"),
