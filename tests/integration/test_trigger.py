@@ -6,6 +6,7 @@ import asyncpg
 import httpx
 import pytest
 
+from ledgerline.db import Conn
 from tests.integration.helpers import account
 
 AT = datetime(2026, 1, 1, tzinfo=UTC)
@@ -136,3 +137,59 @@ async def test_trigger_covers_new_partitions(
             await raw_entry(pool, [(accts["a"], 500, "USD")])
     finally:
         await admin.execute("DROP TABLE ledger.postings_2026_01")
+
+
+async def calls(conn: Conn) -> int:
+    # Unflushed counts from earlier transactions on this connection show up too: use deltas.
+    n = await conn.fetchval(
+        "SELECT calls FROM pg_stat_xact_user_functions WHERE funcname = 'assert_entry_valid'"
+    )
+    return int(n or 0)
+
+
+async def validations(conn: Conn, before: int) -> int:
+    await conn.execute("SET CONSTRAINTS ALL IMMEDIATE")  # fire the deferred checks now
+    return await calls(conn) - before
+
+
+async def insert(conn: Conn, entry_id: int, account_id: int, amount: int) -> None:
+    await conn.execute(
+        "INSERT INTO ledger.postings (entry_id, account_id, amount, currency, effective_at)"
+        " VALUES ($1, $2, $3, 'USD', $4)",
+        entry_id,
+        account_id,
+        amount,
+        AT,
+    )
+
+
+async def new_entry(conn: Conn) -> int:
+    return int(
+        await conn.fetchval(
+            "INSERT INTO ledger.journal_entries (effective_at) VALUES ($1) RETURNING id", AT
+        )
+    )
+
+
+async def test_new_entry_is_checked_once(admin: asyncpg.Pool, accts: dict[str, int]) -> None:
+    async with admin.acquire() as conn, conn.transaction():
+        await conn.execute("SET LOCAL track_functions = 'pl'")
+        before = await calls(conn)
+        entry_id = await new_entry(conn)
+        await insert(conn, entry_id, accts["a"], 500)
+        await insert(conn, entry_id, accts["b"], -500)
+        assert await validations(conn, before) == 1
+
+
+async def test_postings_from_another_savepoint_are_checked_too(
+    admin: asyncpg.Pool, accts: dict[str, int]
+) -> None:
+    async with admin.acquire() as conn, conn.transaction():
+        await conn.execute("SET LOCAL track_functions = 'pl'")
+        before = await calls(conn)
+        async with conn.transaction():
+            entry_id = await new_entry(conn)
+        async with conn.transaction():
+            await insert(conn, entry_id, accts["a"], 500)
+            await insert(conn, entry_id, accts["b"], -500)
+        assert await validations(conn, before) == 3
