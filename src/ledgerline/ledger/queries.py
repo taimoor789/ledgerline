@@ -54,6 +54,14 @@ _COUNTERPARTIES = """
 """
 
 
+async def _fetch(conn: Conn, sql: str, *args: Any) -> list[Any]:
+    # Plan with the real values. A cached generic plan can't tell a 170k-posting account
+    # from a 2-posting one, and sorted every posting instead of merging partitions.
+    async with conn.transaction(readonly=True):
+        await conn.execute("SET LOCAL plan_cache_mode = force_custom_plan")
+        return list(await conn.fetch(sql, *args))
+
+
 def encode_cursor(effective_at: datetime, posting_id: int) -> str:
     raw = f"{effective_at.isoformat()}|{posting_id}".encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
@@ -100,7 +108,7 @@ async def statement(
     _, currency = await _account(conn, account_id)
     lo, hi = _bounds(start, end)
     after_at, after_id = decode_cursor(cursor) if cursor else (LATEST, MAX_ID)
-    rows = await conn.fetch(_STATEMENT, account_id, lo, hi, after_at, after_id, limit + 1)
+    rows = await _fetch(conn, _STATEMENT, account_id, lo, hi, after_at, after_id, limit + 1)
     page = rows[:limit]
     more = len(rows) > limit
     return {
@@ -127,7 +135,7 @@ async def activity(
     account_type, currency = await _account(conn, account_id)
     lo, hi = _bounds(start, end)
     sign = normal_sign(account_type)
-    rows = await conn.fetch(_ACTIVITY, account_id, lo, hi)
+    rows = await _fetch(conn, _ACTIVITY, account_id, lo, hi)
     return {
         "account_id": account_id,
         "currency": currency,
@@ -155,7 +163,7 @@ async def counterparties(
     """Accounts this one traded with, largest volume first, in this account's currency."""
     _, currency = await _account(conn, account_id)
     lo, hi = _bounds(start, end)
-    rows = await conn.fetch(_COUNTERPARTIES, account_id, lo, hi, limit)
+    rows = await _fetch(conn, _COUNTERPARTIES, account_id, lo, hi, limit)
     return {
         "account_id": account_id,
         "currency": currency,
