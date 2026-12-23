@@ -227,7 +227,16 @@ def make_machine(db: Db, strategy: Strategy) -> type[RuleBasedStateMachine]:
         @precondition(lambda self: bool(self.entries))
         @rule(data=st.data())
         def reverse(self, data: st.DataObject) -> None:
-            entry = data.draw(st.sampled_from(self.entries))
+            self.try_reverse(data.draw(st.sampled_from(self.entries)))
+
+        # Aimed at the two rejections, which random picks rarely hit.
+        @precondition(lambda self: any(e.reversed or e.is_reversal for e in self.entries))
+        @rule(data=st.data())
+        def reverse_again(self, data: st.DataObject) -> None:
+            done = [e for e in self.entries if e.reversed or e.is_reversal]
+            self.try_reverse(data.draw(st.sampled_from(done)))
+
+        def try_reverse(self, entry: Entry) -> None:
             r = self.send(f"/entries/{entry.id}/reversals", {})
             negated = [(account_id, -raw) for account_id, raw in entry.legs]
             if entry.is_reversal:
