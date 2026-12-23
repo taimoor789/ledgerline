@@ -73,7 +73,7 @@ Safety doesn't depend on the prompt:
 
 `agent.payments` is a stored view, refreshed after each load. New API transfers show up in it only after `agent.refresh_payments()`.
 
-The gold set in `evals/` has 150 questions with hand-checked SQL and 20 that should be refused. Scoring compares result sets, not SQL text. Check the harness without an LLM:
+The gold set in `evals/` has 150 questions with reference SQL and 20 that should be refused. Scoring compares result sets, not SQL text. Check the harness without an LLM:
 
 ```sh
 uv run python -m evals.fixture evals.csv
