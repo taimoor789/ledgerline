@@ -24,7 +24,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src tests migrations bench
+      - run: uv run mypy src tests migrations bench evals
 
   test:
     runs-on: ubuntu-latest
@@ -57,6 +57,10 @@ jobs:
       - run: uv run python -m tests.aml_model "$RUNNER_TEMP/aml.csv" 3000
       - run: uv run python -m bench.ingest "$RUNNER_TEMP/aml.csv" --fresh
       - run: uv run python -m bench.queries --runs 2 --warmup 1 --deep 100 --day 2022-09-02T00:00:00+00:00
+      # No LLM: proves the gold set, guard and scorer still agree.
+      - run: uv run python -m evals.fixture "$RUNNER_TEMP/evals.csv"
+      - run: uv run python -m bench.ingest "$RUNNER_TEMP/evals.csv" --fresh --database ledgerline_evals
+      - run: uv run python -m evals.run --mode check --database ledgerline_evals
       - if: failure()
         run: docker compose --profile api logs api --tail 100
 
