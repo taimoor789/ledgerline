@@ -61,6 +61,26 @@ curl -i -X POST localhost:8000/transfers -H 'Idempotency-Key: t1' -H 'content-ty
   -d '{"from_account_id":1,"to_account_id":2,"amount":2500,"currency":"USD"}'
 ```
 
+## Questions to SQL
+
+`POST /agent/ask` takes a question in English, has an LLM write one query, runs it, and returns the answer with the SQL and rows. No LLM provider is wired in yet, so the endpoint returns 503 outside the tests.
+
+Safety doesn't depend on the prompt:
+
+1. **Database role.** The agent connects as `agent_reader`, which can read five documented views and nothing else. The laundering labels aren't in any of them.
+2. **SQL guard.** The query is parsed and checked against an allowlist: one `SELECT`, known tables, functions and types, and a forced row limit. What runs is regenerated from the checked syntax tree.
+3. **Limits.** Read-only transaction, statement timeout, memory cap, and a cost ceiling checked with `EXPLAIN` first.
+
+`agent.payments` is a stored view, refreshed after each load. New API transfers show up in it only after `agent.refresh_payments()`.
+
+The gold set in `evals/` has 150 questions with hand-checked SQL and 20 that should be refused. Scoring compares result sets, not SQL text. Check the harness without an LLM:
+
+```sh
+uv run python -m evals.fixture evals.csv
+uv run python -m bench.ingest evals.csv --fresh --database ledgerline_evals
+uv run python -m evals.run --mode check --database ledgerline_evals
+```
+
 ## Benchmarks
 
 ```sh
