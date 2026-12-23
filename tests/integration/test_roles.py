@@ -33,6 +33,9 @@ FORBIDDEN = [
     "UPDATE ingest.files SET sha256 = repeat('0', 64)",
     "DELETE FROM ingest.files",
     "DELETE FROM ingest.opening_balances",
+    "UPDATE ledger.agent_runs SET outcome = 'answered'",
+    "DELETE FROM ledger.agent_runs",
+    "REFRESH MATERIALIZED VIEW agent.payments",
 ]
 
 
@@ -47,7 +50,8 @@ async def test_everything_owned_by_ledger_owner(admin: asyncpg.Pool) -> None:
         """
         SELECT c.relname, pg_get_userbyid(c.relowner) AS owner
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('ledger', 'ingest') AND c.relkind IN ('r', 'p', 'i', 'I', 'S')
+        WHERE n.nspname IN ('ledger', 'ingest', 'agent')
+          AND c.relkind IN ('r', 'p', 'i', 'I', 'S', 'v', 'm')
         """
     )
     assert owners
