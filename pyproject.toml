@@ -14,6 +14,7 @@ dependencies = [
     "pydantic>=2",
     "pydantic-settings>=2.16.3",
     "sqlalchemy>=2.1.9",
+    "sqlglot>=30.41.0",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -44,6 +45,7 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S107", "S311", "S608"]
+"evals/fixture.py" = ["S311"]
 "migrations/**" = ["S608"]
 
 [tool.mypy]
@@ -64,8 +66,8 @@ markers = ["db: needs a Postgres container"]
 addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
-source = ["src/ledgerline", "bench"]
-omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py"]
+source = ["src/ledgerline", "bench", "evals"]
+omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py", "evals/run.py", "evals/fixture.py"]
 branch = true
 
 [tool.coverage.report]
