@@ -464,6 +464,8 @@ async def ingest(
     if known == "done":
         file_id = await conn.fetchval("SELECT id FROM ingest.files WHERE sha256 = $1", sha)
         rows = await conn.fetchval("SELECT rows FROM ingest.files WHERE id = $1", file_id)
+        # Also here, in case an earlier load finished but its refresh didn't.
+        await conn.execute("SELECT agent.refresh_payments()")
         return IngestResult(int(file_id), sha, int(rows), skipped=True, seconds=seconds)
 
     rows = await _stage_file(conn, path)
@@ -498,4 +500,7 @@ async def ingest(
         progress(f"rows {lo}-{hi} of {rows}")
         lo = hi + 1
     lap("transactions")
+    if lo > rows:
+        await conn.execute("SELECT agent.refresh_payments()")
+        lap("payments_view")
     return result

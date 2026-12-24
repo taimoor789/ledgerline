@@ -1,0 +1,54 @@
+{
+  "difficulty:easy": {
+    "correct": 50,
+    "total": 50
+  },
+  "difficulty:hard": {
+    "correct": 43,
+    "total": 45
+  },
+  "difficulty:medium": {
+    "correct": 54,
+    "total": 55
+  },
+  "execution": {
+    "correct": 147,
+    "total": 150
+  },
+  "refusal": {
+    "correct": 19,
+    "total": 20
+  },
+  "tag:agg": {
+    "correct": 35,
+    "total": 36
+  },
+  "tag:antijoin": {
+    "correct": 6,
+    "total": 6
+  },
+  "tag:filter": {
+    "correct": 18,
+    "total": 18
+  },
+  "tag:having": {
+    "correct": 7,
+    "total": 7
+  },
+  "tag:join": {
+    "correct": 62,
+    "total": 63
+  },
+  "tag:order": {
+    "correct": 10,
+    "total": 10
+  },
+  "tag:time": {
+    "correct": 33,
+    "total": 34
+  },
+  "tag:window": {
+    "correct": 14,
+    "total": 16
+  }
+}

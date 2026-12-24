@@ -1,0 +1,80 @@
+"""One interface for every LLM provider, with recording and replay."""
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class Request:
+    system: str
+    user: str
+    max_tokens: int = 4_000
+
+
+@dataclass(frozen=True)
+class Completion:
+    text: str
+    input_tokens: int
+    output_tokens: int
+    cost_micro_usd: int | None = None
+
+
+class LLMError(Exception):
+    """The provider failed or gave no usable answer. A cost of None means unknown."""
+
+    def __init__(self, message: str, cost_micro_usd: int | None = None) -> None:
+        super().__init__(message)
+        self.cost_micro_usd = cost_micro_usd
+
+
+class OutOfUsage(LLMError):
+    """No money left: our budget, the account's credits or its spend limit."""
+
+
+class LLM(Protocol):
+    model: str
+
+    async def complete(self, request: Request) -> Completion: ...
+
+
+def request_key(model: str, request: Request) -> str:
+    canonical = json.dumps({"model": model, **asdict(request)}, sort_keys=True)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+class RecordingLLM:
+    """Calls a real provider and saves each answer for replay."""
+
+    def __init__(self, inner: LLM, path: Path) -> None:
+        self.model = inner.model
+        self._inner = inner
+        self._path = path
+
+    async def complete(self, request: Request) -> Completion:
+        completion = await self._inner.complete(request)
+        line = {"key": request_key(self.model, request), **asdict(completion)}
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self._path.open("a") as f:
+            f.write(json.dumps(line, sort_keys=True) + "\n")
+        return completion
+
+
+class ReplayLLM:
+    """Answers from a recording. Any change to the prompt or model is a miss, not a guess."""
+
+    def __init__(self, model: str, path: Path) -> None:
+        self.model = model
+        self._saved: dict[str, Completion] = {}
+        for line in path.read_text().splitlines():
+            row = json.loads(line)
+            key = row.pop("key")
+            self._saved[key] = Completion(**row)
+
+    async def complete(self, request: Request) -> Completion:
+        try:
+            return self._saved[request_key(self.model, request)]
+        except KeyError:
+            raise LLMError("no recording for this request; record again") from None

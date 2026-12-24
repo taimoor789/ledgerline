@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ledgerline.ledger.concurrency import Strategy
@@ -12,3 +13,9 @@ class Settings(BaseSettings):
     client_id: str = "default"
     transfer_strategy: Strategy = Strategy.LOCKING
     max_attempts: int = 5
+    # The agent is off unless both are set.
+    agent_database_url: str | None = None
+    anthropic_api_key: SecretStr | None = None
+    # Millionths of a dollar. The total never resets.
+    llm_daily_budget_micro_usd: int = 1_000_000
+    llm_total_budget_micro_usd: int = 9_000_000

@@ -19,7 +19,8 @@ from ledgerline.ledger.concurrency import Strategy
 IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
 TABLES = (
     "ledger.accounts, ledger.journal_entries, ledger.postings, ledger.account_balances,"
-    " ledger.idempotency_keys, ledger.audit_log,"
+    " ledger.idempotency_keys, ledger.audit_log, ledger.agent_runs, ledger.llm_spend,"
+    " ledger.question_counts,"
     " ingest.files, ingest.aml_transactions, ingest.opening_balances"
 )
 
@@ -53,6 +54,10 @@ class Db:
     def writer(self) -> str:
         return self.url("ledger_api", "ledger_api")
 
+    @property
+    def agent(self) -> str:
+        return self.url("ledger_agent", "ledger_agent")
+
 
 def migrate(url: str, revision: str = "head", down: bool = False) -> None:
     cfg = Config("alembic.ini")
@@ -72,6 +77,9 @@ def db() -> Iterator[Db]:
         migrate(d.admin)
         with psycopg.connect(d.admin, autocommit=True) as conn:
             conn.execute("CREATE ROLE ledger_api LOGIN PASSWORD 'ledger_api' IN ROLE ledger_writer")
+            conn.execute(
+                "CREATE ROLE ledger_agent LOGIN PASSWORD 'ledger_agent' IN ROLE agent_reader"
+            )
             # Fast deadlock detection, so a broken lock order fails tests quickly.
             conn.execute("ALTER SYSTEM SET deadlock_timeout = '50ms'")
             conn.execute("SELECT pg_reload_conf()")
@@ -92,6 +100,13 @@ async def admin(db: Db) -> AsyncIterator[asyncpg.Pool]:
 @pytest.fixture(scope="session")
 async def pool(db: Db) -> AsyncIterator[asyncpg.Pool]:
     p = await create_pool(db.writer, 1, 60)
+    yield p
+    await p.close()
+
+
+@pytest.fixture(scope="session")
+async def agent_pool(db: Db) -> AsyncIterator[asyncpg.Pool]:
+    p = await create_pool(db.agent, 1, 4)
     yield p
     await p.close()
 
