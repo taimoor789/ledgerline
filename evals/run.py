@@ -105,6 +105,17 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {k: {"correct": sum(v), "total": len(v)} for k, v in sorted(groups.items())}
 
 
+def below(summary: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
+    """Replay is deterministic, so any drop is a real change, not noise."""
+    return [
+        k
+        for k, want in baseline.items()
+        if k not in summary
+        or summary[k]["total"] != want["total"]
+        or summary[k]["correct"] < want["correct"]
+    ]
+
+
 async def evaluate(llm: LLM, pool: asyncpg.Pool, cases: list[Case]) -> list[dict[str, Any]]:
     schema = await describe_schema(pool)
     limits = Limits()
@@ -125,6 +136,7 @@ async def main() -> int:
     p.add_argument("--recording", type=Path)
     p.add_argument("--budget-cents", type=int, default=50)
     p.add_argument("--first", type=int, help="only the first N questions")
+    p.add_argument("--baseline", type=Path, help="fail if any score is below this file's")
     p.add_argument("--allow-dirty", action="store_true")
     args = p.parse_args()
 
@@ -190,6 +202,11 @@ async def main() -> int:
     if broken:
         print(f"INCOMPLETE: the LLM failed on {broken} questions, so this is not a score")
         return 1
+    if args.baseline:
+        worse = below(summary, json.loads(args.baseline.read_text()))
+        if worse:
+            print("BELOW BASELINE:", ", ".join(worse))
+            return 1
     # In check mode any miss is a bug in the gold set, guard or scorer.
     return 1 if args.mode == "check" and failed else 0
 

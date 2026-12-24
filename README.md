@@ -88,7 +88,7 @@ uv run python -m bench.ingest evals.csv --fresh --database ledgerline_evals
 uv run python -m evals.run --mode check --database ledgerline_evals
 ```
 
-With `LEDGERLINE_ANTHROPIC_API_KEY` in `.env`, `--mode live` scores the real LLM and stops at `--budget-cents` (default 50).
+With `LEDGERLINE_ANTHROPIC_API_KEY` in `.env`, `--mode live` scores the real LLM and stops at `--budget-cents` (default 50). CI replays the recorded replies on the generated data, which is free, and fails if any score falls below `evals/baseline.json`. Changing the prompt or views means recording again.
 
 ## Benchmarks
 

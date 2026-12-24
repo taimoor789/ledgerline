@@ -61,6 +61,11 @@ jobs:
       - run: uv run python -m evals.fixture "$RUNNER_TEMP/evals.csv"
       - run: uv run python -m bench.ingest "$RUNNER_TEMP/evals.csv" --fresh --database ledgerline_evals
       - run: uv run python -m evals.run --mode check --database ledgerline_evals
+      # Recorded LLM replies: free, and fails if any score drops.
+      - run: >
+          uv run python -m evals.run --mode replay --model claude-haiku-5-5
+          --recording evals/recordings/claude-haiku-5-5.jsonl
+          --baseline evals/baseline.json --database ledgerline_evals
       - if: failure()
         run: docker compose --profile api logs api --tail 100
 

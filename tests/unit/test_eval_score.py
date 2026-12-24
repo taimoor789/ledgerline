@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 
 from evals.gold import load
+from evals.run import below
 from evals.score import same_result
 
 A = [(1, "x"), (2, "y")]
@@ -52,3 +53,11 @@ def test_gold_set_shape() -> None:
         "hard": 45,
         "unanswerable": 20,
     }
+
+
+def test_baseline_catches_drops_and_missing_groups() -> None:
+    base = {"a": {"correct": 2, "total": 3}, "b": {"correct": 1, "total": 1}}
+    assert below(base, base) == []
+    assert below({"a": {"correct": 3, "total": 3}, "b": base["b"]}, base) == []
+    assert below({"a": {"correct": 1, "total": 3}}, base) == ["a", "b"]
+    assert below({"a": {"correct": 2, "total": 4}, "b": base["b"]}, base) == ["a"]
