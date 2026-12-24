@@ -90,6 +90,26 @@ uv run python -m evals.run --mode check --database ledgerline_evals
 
 With `LEDGERLINE_ANTHROPIC_API_KEY` in `.env`, `--mode live` scores the real LLM and stops at `--budget-cents` (default 50). CI replays the recorded replies on the generated data, which is free, and fails if any score falls below `evals/baseline.json`. Changing the prompt or views means recording again.
 
+## Investigations
+
+`POST /agent/investigate` takes an account, follows its money and returns ranked suspects with a cited report. `agent.trace_funds` is a recursive query: each hop must come after the one before it and inside a time window, so it always ends, and very busy accounts are not followed because their money is mixed.
+
+1. **Fixed lookups.** The code always runs the same ones: account summary, traces both ways, and one row of facts per connected account, including others who deal with the same direct contacts.
+2. **The LLM** may ask for a few more from a fixed list, then ranks accounts and writes findings. A finding that cites a lookup that never ran is rejected.
+3. **A person decides.** The report is saved as a proposed case note. `POST /agent/notes/{id}/decision` approves or rejects it. The LLM has no tool that writes.
+
+A rule-based ranking with no LLM uses the same facts. It is returned with every report and still works when the LLM doesn't. The reviewer is warned when the two disagree, or when the report contains a number that isn't in the lookups it cites.
+
+Memos and account names are untrusted: `evals/injection.jsonl` holds 46 attacks that hide instructions in them, or ask for forbidden data. CI runs them against a stand-in LLM that obeys every one, and checks that the ledger and approvals don't change and every false report carries a warning.
+
+Scoring uses the dataset's laundering labels, which the agent can't read. Start accounts come from separate rings for tuning (`dev`) and scoring (`test`). Two quirks of the synthetic data are handled openly: payments after 10 September 2022 are mostly laundering, so they are left out, and most laundering is ACH, so an ACH-only ranking is reported next to the others.
+
+```sh
+uv run python -m evals.investigations --mode rules --split test    # needs the full dataset
+uv run python -m evals.injection --mode obey --fresh
+uv run python -m bench.trace
+```
+
 ## Benchmarks
 
 ```sh

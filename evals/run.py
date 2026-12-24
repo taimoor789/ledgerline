@@ -22,14 +22,13 @@ import asyncpg
 
 from bench import meta
 from evals.gold import Case, load
+from evals.llms import choose
 from evals.score import same_result
 from ledgerline.agent.ask import ask, describe_schema
-from ledgerline.agent.budget import BudgetedLLM, RunBudget
-from ledgerline.agent.claude import EFFORT, ClaudeLLM
+from ledgerline.agent.claude import EFFORT
 from ledgerline.agent.guard import SCHEMA
-from ledgerline.agent.llm import LLM, Completion, RecordingLLM, ReplayLLM, Request
+from ledgerline.agent.llm import LLM, Completion, Request
 from ledgerline.agent.runner import Limits
-from ledgerline.config import Settings
 from ledgerline.db import create_pool
 
 AGENT_URL = "postgresql://ledger_agent:ledger_agent@localhost:55432"
@@ -146,21 +145,13 @@ async def main() -> int:
     cases = load()[: args.first]
     now = datetime.now(UTC)
     stamp = f"{now:%Y-%m-%dT%H%M%SZ}"
-    llm: LLM
     if args.mode == "check":
-        llm = GoldLLM(cases)
-    elif args.mode == "live":
-        key = Settings().anthropic_api_key
-        if not key:
-            sys.exit("set LEDGERLINE_ANTHROPIC_API_KEY in .env")
-        claude = ClaudeLLM(key.get_secret_value())
-        saved = args.recording or Path(f"results/evals/recording-{stamp}.jsonl")
-        budget = RunBudget(args.budget_cents * 10_000)
-        llm = BudgetedLLM(RecordingLLM(claude, saved), budget, claude.max_cost)
-    elif args.model and args.recording:
-        llm = ReplayLLM(args.model, args.recording)
+        llm: LLM = GoldLLM(cases)
     else:
-        p.error("--mode replay needs --model and --recording")
+        try:
+            llm = choose(args.mode, args.model, args.recording, args.budget_cents, stamp)
+        except ValueError as e:
+            p.error(str(e))
 
     url = os.environ.get("LEDGERLINE_EVAL_URL", AGENT_URL)
     pool = await create_pool(f"{url}/{args.database}", 1, CONCURRENCY)

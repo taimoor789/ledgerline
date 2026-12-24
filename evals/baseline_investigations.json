@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "5": {
+      "hits": 14,
+      "out_of": 70
+    },
+    "10": {
+      "hits": 23,
+      "out_of": 140
+    },
+    "flagged": {
+      "laundering": 13,
+      "innocent": 9
+    }
+  }
+}
