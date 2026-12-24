@@ -7,7 +7,7 @@ import pytest
 from ledgerline.agent import claude
 from ledgerline.agent.budget import BudgetedLLM, BudgetExceeded, RunBudget
 from ledgerline.agent.claude import ClaudeLLM, cost_micro_usd
-from ledgerline.agent.llm import Completion, LLMError, Request
+from ledgerline.agent.llm import Completion, LLMError, OutOfUsage, Request
 from ledgerline.agent.ratelimit import visitor
 
 ASK = Request("system", "question", max_tokens=100)
@@ -29,10 +29,13 @@ def reply(stop: str = "end_turn") -> dict[str, Any]:
     }
 
 
+type Answer = int | dict[str, Any] | tuple[int, dict[str, Any]] | Exception
+
+
 class Server:
     """Stands in for the API below the SDK, so the real SDK code runs."""
 
-    def __init__(self, *answers: int | dict[str, Any] | Exception) -> None:
+    def __init__(self, *answers: Answer) -> None:
         self.answers = list(answers)
         self.calls = 0
 
@@ -41,6 +44,8 @@ class Server:
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, tuple):
+            return httpx2.Response(answer[0], json=answer[1])
         if isinstance(answer, int):
             return httpx2.Response(answer, json={"error": {"type": "x", "message": "secret"}})
         return httpx2.Response(200, json=answer)
@@ -87,6 +92,35 @@ async def test_refused_calls_are_free_and_hide_details(answers: tuple[int], call
         await server.llm().complete(ASK)
     assert (e.value.cost_micro_usd, server.calls) == (0, calls)
     assert "secret" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (400, {"type": "invalid_request_error", "message": "Your credit balance is too low"}),
+        (
+            400,
+            {
+                "type": "invalid_request_error",
+                "message": "You have reached your specified workspace API usage limits",
+            },
+        ),
+        (402, {"type": "billing_error", "message": "x"}),
+        (
+            429,
+            {
+                "type": "rate_limit_error",
+                "message": "x",
+                "details": {"error_code": "enforced_spend_limit_reached"},
+            },
+        ),
+    ],
+)
+async def test_no_money_left_is_its_own_error(status: int, error: dict[str, Any]) -> None:
+    server = Server((status, {"type": "error", "error": error}))
+    with pytest.raises(OutOfUsage):
+        await server.llm().complete(ASK)
+    assert server.calls == 1
 
 
 async def test_timeout_is_not_retried_and_cost_is_unknown() -> None:

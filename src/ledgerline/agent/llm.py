@@ -30,6 +30,10 @@ class LLMError(Exception):
         self.cost_micro_usd = cost_micro_usd
 
 
+class OutOfUsage(LLMError):
+    """No money left: our budget, the account's credits or its spend limit."""
+
+
 class LLM(Protocol):
     model: str
 

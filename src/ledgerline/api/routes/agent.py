@@ -9,6 +9,8 @@ from ledgerline.agent.runner import to_json
 from ledgerline.api.deps import pool
 from ledgerline.ledger.errors import RequestError
 
+OUT_OF_USAGE = "This site is out of LLM usage for now. Please try again later."
+
 router = APIRouter(prefix="/agent", tags=["agent"])
 
 
@@ -32,6 +34,8 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
     )
     run_id = await save_run(pool(request), agent.llm.model, result)
     rows = result.rows
+    if result.out_of_usage and rows is None:
+        raise RequestError(503, "llm_out_of_usage", OUT_OF_USAGE)
     return {
         "run_id": run_id,
         "outcome": result.outcome,
@@ -41,5 +45,5 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
         "rows": [[to_json(v) for v in r] for r in rows.rows] if rows else [],
         "row_count": len(rows.rows) if rows else 0,
         "truncated": rows.truncated if rows else False,
-        "error": result.error,
+        "error": OUT_OF_USAGE if result.out_of_usage else result.error,
     }

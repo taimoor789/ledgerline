@@ -8,7 +8,7 @@ from typing import Any
 import asyncpg
 
 from ledgerline.agent.guard import SCHEMA, GuardError
-from ledgerline.agent.llm import LLM, Completion, LLMError, Request
+from ledgerline.agent.llm import LLM, Completion, LLMError, OutOfUsage, Request
 from ledgerline.agent.runner import Limits, QueryError, Rows, run, to_json
 
 MAX_ATTEMPTS = 2
@@ -51,6 +51,7 @@ class Asked:
     cost_micro_usd: int | None = None
     latency_ms: int = 0
     llm_failed: bool = False
+    out_of_usage: bool = False
     completions: list[Completion] = field(default_factory=list, repr=False)
 
     def add(self, c: Completion) -> None:
@@ -106,6 +107,7 @@ async def ask(
     except LLMError as e:
         # Keep any rows already found: they're still correct without the wording.
         result.error, result.llm_failed = str(e), True
+        result.out_of_usage = isinstance(e, OutOfUsage)
         if e.cost_micro_usd:
             result.cost_micro_usd = (result.cost_micro_usd or 0) + e.cost_micro_usd
         if result.rows is None:

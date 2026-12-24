@@ -5,7 +5,7 @@ from typing import Final
 
 import anthropic
 
-from ledgerline.agent.llm import Completion, LLMError, Request
+from ledgerline.agent.llm import Completion, LLMError, OutOfUsage, Request
 
 MODEL = "claude-haiku-5-5"
 EFFORT: Final = "medium"
@@ -20,6 +20,14 @@ RETRY_DELAYS = (1, 3)
 def cost_micro_usd(input_tokens: int, output_tokens: int) -> int:
     """Rounded up, so the budget never undercounts."""
     return -(-(input_tokens * INPUT_NANO_USD + output_tokens * OUTPUT_NANO_USD) // 1000)
+
+
+def _out_of_usage(e: anthropic.APIStatusError) -> bool:
+    if e.status_code == 402 or isinstance(e, anthropic.EnforcedSpendLimitReachedError):
+        return True
+    # These two have no code of their own. If the wording changes, it's a plain LLM error.
+    text = str(e.body).lower()
+    return e.status_code == 400 and ("credit balance" in text or "usage limits" in text)
 
 
 def _prompt_bytes(request: Request) -> int:
@@ -60,12 +68,13 @@ class ClaudeLLM:
                     messages=[{"role": "user", "content": request.user}],
                     output_config={"effort": EFFORT},
                 )
-            except (anthropic.RateLimitError, anthropic.InternalServerError) as e:
-                if delay is None:
+            except anthropic.APIStatusError as e:
+                if _out_of_usage(e):
+                    raise OutOfUsage("the LLM account is out of credit", cost_micro_usd=0) from e
+                busy = e.status_code == 429 or e.status_code >= 500
+                if delay is None or not busy:
                     raise LLMError(f"LLM error {e.status_code}", cost_micro_usd=0) from e
                 await asyncio.sleep(delay)
-            except anthropic.APIStatusError as e:
-                raise LLMError(f"LLM error {e.status_code}", cost_micro_usd=0) from e
             except anthropic.APIError as e:
                 # No reply arrived, so it may still have been billed.
                 raise LLMError("LLM did not respond") from e

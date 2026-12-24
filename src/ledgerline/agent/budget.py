@@ -6,12 +6,12 @@ from typing import Protocol
 
 import asyncpg
 
-from ledgerline.agent.llm import LLM, Completion, LLMError, Request
+from ledgerline.agent.llm import LLM, Completion, LLMError, OutOfUsage, Request
 
 _LOCK = 7_301_001
 
 
-class BudgetExceeded(LLMError):
+class BudgetExceeded(OutOfUsage):
     def __init__(self, which: str) -> None:
         super().__init__(f"the {which} LLM budget is used up", cost_micro_usd=0)
 

@@ -7,8 +7,10 @@ import httpx
 import pytest
 
 from ledgerline.agent.budget import BudgetExceeded, DbBudget
+from ledgerline.agent.llm import OutOfUsage
 from ledgerline.agent.ratelimit import Rates, count_question
 from ledgerline.api.app import Agent, create_app
+from ledgerline.api.routes.agent import OUT_OF_USAGE
 from ledgerline.config import Settings
 from ledgerline.ledger.errors import RequestError
 from tests.conftest import Db
@@ -98,9 +100,23 @@ async def test_agent_is_on_only_with_a_key(db: Db, clean: None, key: str) -> Non
     ):
         r = await c.post("/agent/ask", json={"question": "hi"})
     if key:
-        assert (r.json()["outcome"], r.json()["error"]) == (
-            "failed",
-            "the total LLM budget is used up",
+        assert (r.status_code, r.json()["error"]) == (
+            503,
+            {"code": "llm_out_of_usage", "message": OUT_OF_USAGE},
         )
     else:
         assert r.status_code == 503
+
+
+async def test_running_out_midway_keeps_the_rows(
+    pool: asyncpg.Pool, agent_pool: asyncpg.Pool, clean: None
+) -> None:
+    llm = Scripted('{"sql": "SELECT 1 AS x"}', OutOfUsage("no credit"))
+    app = create_app(pool=pool, agent_tools=Agent(llm, agent_pool))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        r = await c.post("/agent/ask", json={"question": "hi"})
+    body = r.json()
+    assert (r.status_code, body["rows"], body["answer"]) == (200, [[1]], None)
+    assert body["error"] == OUT_OF_USAGE
+    assert await pool.fetchval("SELECT error FROM ledger.agent_runs") == "no credit"

@@ -75,6 +75,7 @@ Neither does spending:
 
 - **Budget.** Before each LLM call, the most it could cost is set aside in Postgres; the unused part is returned afterwards. Defaults are $1 a day and $9 in total, shared by all API processes.
 - **Rate limits.** 5 questions a minute and 50 a day per visitor, 20 a minute overall. Extra requests get a 429 before the LLM is called.
+- **Out of money.** If the budget or the account's credit runs out, the API answers 503 `llm_out_of_usage` with a message to try again later. Everything else keeps working.
 - **Size caps.** Questions, prompts and replies all have a maximum length.
 
 `agent.payments` is a stored view, refreshed after each load. New API transfers show up in it only after `agent.refresh_payments()`.
