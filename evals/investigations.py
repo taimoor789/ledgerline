@@ -248,7 +248,7 @@ async def main() -> int:
         "summary": summary,
         "cases": rows,
     }
-    out = Path("results/evals") / f"investigations-{args.mode}-{args.split}-{stamp}.json"
+    out = Path("results/evals") / f"{args.cases.stem}-{args.mode}-{args.split}-{stamp}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2, default=str))
     print(json.dumps(summary, indent=2))
