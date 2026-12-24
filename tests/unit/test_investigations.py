@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from evals.investigations import below, compare, hits
+from evals.investigations import below, hits
 from evals.rings import join
 from ledgerline.agent import rules
 from ledgerline.agent.lookups import Book, Facts, Scope
@@ -53,21 +53,20 @@ def test_rings_join_through_shared_members() -> None:
 
 def test_scoring() -> None:
     assert hits([1, 2, 3, 4], {2, 4, 9}, 3) == 1
-    rows = [{"hits": {"llm": {"5": a}, "rules": {"5": b}}} for a, b in ((3, 1), (1, 1), (0, 1))]
-    got = compare(rows, 5)
-    assert (got["llm_better"], got["same"], got["rules_better"], got["extra_hits"]) == (1, 1, 1, 1)
-    assert got["extra_hits_95"][0] < 0 < got["extra_hits_95"][1]
 
 
 def test_gate_catches_every_kind_of_drop() -> None:
-    def score(five: int, ten: int, caught: int, false: int) -> dict[str, Any]:
+    def score(five: int, ten: int, caught: int, false: int, done: int, odd: int) -> dict[str, Any]:
         flagged = {"laundering": caught, "innocent": false}
-        return {"rules": {"5": {"hits": five}, "10": {"hits": ten}, "flagged": flagged}}
+        return {
+            "rules": {"5": {"hits": five}, "10": {"hits": ten}, "flagged": flagged},
+            "reports": {"finished": done, "with_unsupported_numbers": odd},
+        }
 
-    base = score(5, 8, 4, 1)
+    base = score(5, 8, 4, 1, 9, 2)
     assert below(base, base) == []
-    assert below(score(6, 9, 5, 0), base) == []
-    assert below(score(4, 7, 3, 2), base) == [
-        "rules@5", "rules@10", "rules detection", "rules false alarms",
+    assert below(score(6, 9, 5, 0, 10, 1), base) == []
+    assert below(score(4, 7, 3, 2, 8, 3), base) == [
+        "rules@5", "rules@10", "detection", "false alarms", "finished reports",
+        "unsupported numbers",
     ]  # fmt: skip
-    assert below({}, base) == ["rules"]

@@ -6,7 +6,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, St
 
 from ledgerline.agent import cases
 from ledgerline.agent.ask import ask, describe_schema, save_run
-from ledgerline.agent.investigate import investigate
+from ledgerline.agent.investigate import MAX_RANKED, investigate
 from ledgerline.agent.lookups import Scope, TooSlow
 from ledgerline.agent.ratelimit import count_question, visitor
 from ledgerline.agent.runner import to_json
@@ -97,13 +97,10 @@ async def investigate_account(body: Investigate, request: Request) -> dict[str, 
     return {
         **saved,
         "outcome": r.outcome,
+        "suspicious": r.suspicious,
+        "ranking": r.ranking[:MAX_RANKED],
         "report": r.report,
-        "rules": {"suspicious": r.rules_suspicious, "ranking": r.rules_ranking[:10]},
-        "review": {
-            "unsupported_numbers": r.unsupported_numbers,
-            "skipped_by_llm": r.skipped_by_llm,
-            "cleared_against_rules": r.cleared_against_rules,
-        },
+        "unsupported_numbers": r.unsupported_numbers,
         "graph": {
             "nodes": [{"account_id": a, "name": n} for a, n in sorted(names.items())],
             "edges": [{k: to_json(v) for k, v in e.items()} for e in r.edges],

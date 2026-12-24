@@ -1,4 +1,4 @@
-"""Score investigations against the laundering labels, next to the no-LLM rules.
+"""Score the ranking against the laundering labels, and check the LLM's reports.
 
   python -m evals.investigations --mode rules                 # free
   python -m evals.investigations --mode live --split test     # costs money
@@ -11,7 +11,6 @@ import argparse
 import asyncio
 import json
 import os
-import random
 import sys
 import time
 from collections.abc import Callable
@@ -55,8 +54,7 @@ def closest(r: Investigated) -> list[int]:
 
 
 METHODS: dict[str, Callable[[Investigated], list[int]]] = {
-    "llm": lambda r: r.report["ranking"] if r.report else [],
-    "rules": lambda r: r.rules_ranking,
+    "rules": lambda r: r.ranking,
     "closest_first": closest,
     "ach_only": ach_only,
 }
@@ -84,7 +82,7 @@ async def score_case(
         "hits": {m: {str(k): hits(rank(r), ring, k) for k in KS} for m, rank in METHODS.items()},
         # The most any ranking of these candidates could get.
         "best": {str(k): min(k, len(ring & candidates)) for k in KS},
-        "rules_suspicious": r.rules_suspicious,
+        "suspicious": r.suspicious,
         "outcome": r.outcome,
         "error": r.error,
         "llm_failed": r.llm_failed,
@@ -99,10 +97,8 @@ async def score_case(
     }
     if r.report:
         row |= {
-            "verdict": r.report["verdict"],
             "report": r.report,
             "unsupported_numbers": r.unsupported_numbers,
-            "skipped_by_llm": r.skipped_by_llm,
         }
     return row
 
@@ -117,59 +113,39 @@ def summarize(rows: list[dict[str, Any]], with_llm: bool) -> dict[str, Any]:
         "ring_members_total": sum(r["ring_others"] for r in bad),
     }
     for m in METHODS:
-        if m == "llm" and not with_llm:
-            continue
         # precision@k = hits / (k x cases); recall@k = hits / ring_members_total.
         out[m] = {
             str(k): {"hits": sum(r["hits"][m][str(k)] for r in bad), "out_of": k * len(bad)}
             for k in KS
         }
     out["rules"]["flagged"] = {
-        "laundering": sum(r["rules_suspicious"] for r in bad),
-        "innocent": sum(r["rules_suspicious"] for r in good),
+        "laundering": sum(r["suspicious"] for r in bad),
+        "innocent": sum(r["suspicious"] for r in good),
     }
     if with_llm:
         done = [r for r in rows if r["outcome"] == "answered"]
-        out["llm"]["flagged"] = {
-            "laundering": sum(r.get("verdict") == "suspicious" for r in bad),
-            "innocent": sum(r.get("verdict") == "suspicious" for r in good),
-        }
-        out["llm"]["reports"] = {
+        out["reports"] = {
             "finished": len(done),
             "total": len(rows),
             "with_unsupported_numbers": sum(bool(r["unsupported_numbers"]) for r in done),
         }
-        out["llm_vs_rules"] = {str(k): compare(bad, k) for k in KS}
     return out
-
-
-def compare(rows: list[dict[str, Any]], k: int) -> dict[str, Any]:
-    """Case by case, with a 95% range for the difference in total hits."""
-    diffs = [r["hits"]["llm"][str(k)] - r["hits"]["rules"][str(k)] for r in rows]
-    rng = random.Random(0)  # noqa: S311
-    totals = sorted(sum(rng.choices(diffs, k=len(diffs))) for _ in range(5000)) if diffs else [0]
-    return {
-        "llm_better": sum(d > 0 for d in diffs),
-        "same": sum(d == 0 for d in diffs),
-        "rules_better": sum(d < 0 for d in diffs),
-        "extra_hits": sum(diffs),
-        "extra_hits_95": [totals[len(totals) * 25 // 1000], totals[len(totals) * 975 // 1000]],
-    }
 
 
 def below(summary: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
     """Counts may rise, never fall. False alarms are the other way round."""
-    worse = []
-    for m, scores in baseline.items():
-        got = summary.get(m)
-        if got is None:
-            worse.append(m)
-            continue
-        worse += [f"{m}@{k}" for k in map(str, KS) if got[k]["hits"] < scores[k]["hits"]]
-        if got["flagged"]["laundering"] < scores["flagged"]["laundering"]:
-            worse.append(f"{m} detection")
-        if got["flagged"]["innocent"] > scores["flagged"]["innocent"]:
-            worse.append(f"{m} false alarms")
+    got, want = summary["rules"], baseline["rules"]
+    worse = [f"rules@{k}" for k in map(str, KS) if got[k]["hits"] < want[k]["hits"]]
+    if got["flagged"]["laundering"] < want["flagged"]["laundering"]:
+        worse.append("detection")
+    if got["flagged"]["innocent"] > want["flagged"]["innocent"]:
+        worse.append("false alarms")
+    if "reports" in summary:
+        if summary["reports"]["finished"] < baseline["reports"]["finished"]:
+            worse.append("finished reports")
+        numbers = "with_unsupported_numbers"
+        if summary["reports"][numbers] > baseline["reports"][numbers]:
+            worse.append("unsupported numbers")
     return worse
 
 

@@ -5,7 +5,7 @@ from typing import Any
 
 import asyncpg
 
-from ledgerline.agent.investigate import Investigated
+from ledgerline.agent.investigate import MAX_RANKED, Investigated
 from ledgerline.db import Conn
 from ledgerline.ledger.errors import RequestError
 
@@ -38,10 +38,10 @@ async def save(pool: asyncpg.Pool, model: str | None, r: Investigated) -> dict[s
             return saved
         cited = sorted({ids[c] for f in r.report["findings"] for c in f["cites"]})
         body = {
+            "suspicious": r.suspicious,
+            "ranking": r.ranking[:MAX_RANKED],
             **r.report,
             "unsupported_numbers": r.unsupported_numbers,
-            "skipped_by_llm": r.skipped_by_llm,
-            "cleared_against_rules": r.cleared_against_rules,
         }
         saved["case_id"] = await conn.fetchval(
             "INSERT INTO ledger.cases (seed_account_id, run_id) VALUES ($1, $2) RETURNING id",

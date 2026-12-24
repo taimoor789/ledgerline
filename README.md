@@ -95,15 +95,13 @@ With `LEDGERLINE_ANTHROPIC_API_KEY` in `.env`, `--mode live` scores the real LLM
 `POST /agent/investigate` takes an account, follows its money and returns ranked suspects with a cited report. `agent.trace_funds` is a recursive query: each hop must come after the one before it and inside a time window, so it always ends, and very busy accounts are not followed because their money is mixed.
 
 1. **Fixed lookups.** The code always runs the same ones: account summary, traces both ways, and one row of facts per connected account, including others who deal with the same direct contacts.
-2. **The LLM** may ask for a few more from a fixed list, then ranks accounts and writes findings. A finding that cites a lookup that never ran is rejected.
-3. **A person decides.** The report is saved as a proposed case note. `POST /agent/notes/{id}/decision` approves or rejects it. The LLM has no tool that writes.
+2. **Rules decide.** A short points system flags the account and ranks the suspects. This works without an LLM.
+3. **The LLM explains.** It may ask for a few more lookups from a fixed list, then writes a summary and findings. A report is sent back if it cites a lookup that never ran or doesn't mention the top suspects. Numbers that aren't in the cited lookups are pointed out to the reviewer.
+4. **A person decides.** The report is saved as a proposed case note. `POST /agent/notes/{id}/decision` approves or rejects it. The LLM has no tool that writes.
 
-A rule-based ranking with no LLM uses the same facts. It is returned with every report and still works when the LLM doesn't. The reviewer is warned when the two disagree, or when the report contains a number that isn't in the lookups it cites.
+The LLM used to do the ranking. On held-out laundering rings it did clearly worse than the rules, so it lost that job (compare commit `384eebe`).
 
-Memos and account names are untrusted: `evals/injection.jsonl` holds 46 attacks that hide instructions in them, or ask for forbidden data. CI runs them against a stand-in LLM that obeys every one, and checks that the ledger and approvals don't change and every false report carries a warning.
-CI also replays the real LLM's recorded replies and fails if any attack works.
-
-On the held-out rings the LLM ranks suspects clearly worse than the rules, so trust the rules' ranking and treat the LLM's report as a draft explanation.
+Memos and account names are untrusted: `evals/injection.jsonl` holds 46 attacks that hide instructions in them, or ask for forbidden data. CI runs them against a stand-in LLM that obeys every one, and checks that the ledger, approvals, verdict and ranking don't change. It also replays the real LLM's recorded replies.
 
 Scoring uses the dataset's laundering labels, which the agent can't read. Start accounts come from separate rings for tuning (`dev`) and scoring (`test`). Two quirks of the synthetic data are handled openly: payments after 10 September 2022 are mostly laundering, so they are left out, and most laundering is ACH, so an ACH-only ranking is reported next to the others.
 

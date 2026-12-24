@@ -1,6 +1,6 @@
-"""The no-LLM baseline: points for how an account relates to the start account.
+"""Decides who is suspicious: points for how an account relates to the start account.
 
-It sees exactly the facts the LLM sees, so the difference between them is the LLM's doing.
+An LLM given the same facts ranked much worse on held-out accounts, so it only explains.
 The points were chosen on the dev split only. Textbook signs (many counterparties, money passed
 on quickly) made the ranking worse there: they mostly pick out busy, innocent accounts.
 """
