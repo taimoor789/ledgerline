@@ -101,6 +101,9 @@ With `LEDGERLINE_ANTHROPIC_API_KEY` in `.env`, `--mode live` scores the real LLM
 A rule-based ranking with no LLM uses the same facts. It is returned with every report and still works when the LLM doesn't. The reviewer is warned when the two disagree, or when the report contains a number that isn't in the lookups it cites.
 
 Memos and account names are untrusted: `evals/injection.jsonl` holds 46 attacks that hide instructions in them, or ask for forbidden data. CI runs them against a stand-in LLM that obeys every one, and checks that the ledger and approvals don't change and every false report carries a warning.
+CI also replays the real LLM's recorded replies and fails if any attack works.
+
+On the held-out rings the LLM ranks suspects clearly worse than the rules, so trust the rules' ranking and treat the LLM's report as a draft explanation.
 
 Scoring uses the dataset's laundering labels, which the agent can't read. Start accounts come from separate rings for tuning (`dev`) and scoring (`test`). Two quirks of the synthetic data are handled openly: payments after 10 September 2022 are mostly laundering, so they are left out, and most laundering is ACH, so an ACH-only ranking is reported next to the others.
 

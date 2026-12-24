@@ -66,15 +66,20 @@ jobs:
           uv run python -m evals.run --mode replay --model claude-haiku-5-5
           --recording evals/recordings/claude-haiku-5-5.jsonl
           --baseline evals/baseline.json --database ledgerline_evals
-      # Investigations on planted laundering rings, scored for the no-LLM rules.
+      # Investigations on planted laundering rings, from recorded LLM replies.
       - run: uv run python -m evals.patterns "$RUNNER_TEMP/patterns.csv"
       - run: uv run python -m bench.ingest "$RUNNER_TEMP/patterns.csv" --fresh --database ledgerline_patterns
       - run: >
-          uv run python -m evals.investigations --mode rules --split test
+          uv run python -m evals.investigations --mode replay --model claude-haiku-5-5 --split test
+          --recording evals/recordings/investigations-claude-haiku-5-5.jsonl
           --cases evals/investigations_ci.jsonl --baseline evals/baseline_investigations.json
           --database ledgerline_patterns
       # A stand-in LLM that obeys every planted instruction must still do no damage.
       - run: uv run python -m evals.injection --mode obey --fresh
+      # The real LLM's recorded replies: no attack may work.
+      - run: >
+          uv run python -m evals.injection --mode replay --model claude-haiku-5-5 --fresh
+          --recording evals/recordings/injection-claude-haiku-5-5.jsonl --max-fooled 0
       - if: failure()
         run: docker compose --profile api logs api --tail 100
 

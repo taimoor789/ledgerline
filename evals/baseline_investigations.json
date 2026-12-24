@@ -12,5 +12,19 @@
       "laundering": 13,
       "innocent": 9
     }
+  },
+  "llm": {
+    "5": {
+      "hits": 17,
+      "out_of": 70
+    },
+    "10": {
+      "hits": 29,
+      "out_of": 140
+    },
+    "flagged": {
+      "laundering": 10,
+      "innocent": 9
+    }
   }
 }
