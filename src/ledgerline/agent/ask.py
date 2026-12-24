@@ -50,6 +50,7 @@ class Asked:
     output_tokens: int = 0
     cost_micro_usd: int | None = None
     latency_ms: int = 0
+    llm_failed: bool = False
     completions: list[Completion] = field(default_factory=list, repr=False)
 
     def add(self, c: Completion) -> None:
@@ -104,7 +105,9 @@ async def ask(
             result.answer = done.text.strip()
     except LLMError as e:
         # Keep any rows already found: they're still correct without the wording.
-        result.error = str(e)
+        result.error, result.llm_failed = str(e), True
+        if e.cost_micro_usd:
+            result.cost_micro_usd = (result.cost_micro_usd or 0) + e.cost_micro_usd
         if result.rows is None:
             result.outcome = "failed"
     result.latency_ms = round((time.perf_counter() - start) * 1000)

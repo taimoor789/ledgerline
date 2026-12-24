@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from ledgerline.agent.ask import ask, describe_schema, save_run
+from ledgerline.agent.ratelimit import count_question, visitor
 from ledgerline.agent.runner import to_json
 from ledgerline.api.deps import pool
 from ledgerline.ledger.errors import RequestError
@@ -22,6 +23,8 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
     agent = getattr(request.app.state, "agent", None)
     if agent is None:
         raise RequestError(503, "agent_unavailable", "no LLM is configured")
+    who = visitor(request.client.host if request.client else None)
+    await count_question(pool(request), who, agent.rates)
     if agent.schema is None:
         agent.schema = await describe_schema(agent.pool)
     result = await ask(

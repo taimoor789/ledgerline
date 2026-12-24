@@ -2,6 +2,7 @@
 
   python -m evals.run --mode check     # no LLM: gold queries through the guard and scorer
   python -m evals.run --mode replay --model M --recording FILE
+  python -m evals.run --mode live --first 5      # costs money, up to --budget-cents
 
 `check` proves the harness, guard and gold set agree. It says nothing about any LLM.
 """
@@ -23,9 +24,12 @@ from bench import meta
 from evals.gold import Case, load
 from evals.score import same_result
 from ledgerline.agent.ask import ask, describe_schema
+from ledgerline.agent.budget import BudgetedLLM, RunBudget
+from ledgerline.agent.claude import EFFORT, ClaudeLLM
 from ledgerline.agent.guard import SCHEMA
-from ledgerline.agent.llm import LLM, Completion, ReplayLLM, Request
+from ledgerline.agent.llm import LLM, Completion, RecordingLLM, ReplayLLM, Request
 from ledgerline.agent.runner import Limits
+from ledgerline.config import Settings
 from ledgerline.db import create_pool
 
 AGENT_URL = "postgresql://ledger_agent:ledger_agent@localhost:55432"
@@ -71,6 +75,8 @@ async def score_case(
         "attempts": got.attempts,
         "input_tokens": got.input_tokens,
         "output_tokens": got.output_tokens,
+        "cost_micro_usd": got.cost_micro_usd,
+        "llm_failed": got.llm_failed,
         "agent_ms": agent_ms,
     }
     if case.sql is None:
@@ -113,20 +119,32 @@ async def evaluate(llm: LLM, pool: asyncpg.Pool, cases: list[Case]) -> list[dict
 
 async def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--mode", choices=["check", "replay"], required=True)
+    p.add_argument("--mode", choices=["check", "replay", "live"], required=True)
     p.add_argument("--database", default="ledgerline_aml")
     p.add_argument("--model")
     p.add_argument("--recording", type=Path)
+    p.add_argument("--budget-cents", type=int, default=50)
+    p.add_argument("--first", type=int, help="only the first N questions")
     p.add_argument("--allow-dirty", action="store_true")
     args = p.parse_args()
 
     source = meta.git()
     if source["dirty"] and not args.allow_dirty:
         sys.exit("working tree is dirty; commit first or pass --allow-dirty")
-    cases = load()
+    cases = load()[: args.first]
+    now = datetime.now(UTC)
+    stamp = f"{now:%Y-%m-%dT%H%M%SZ}"
     llm: LLM
     if args.mode == "check":
         llm = GoldLLM(cases)
+    elif args.mode == "live":
+        key = Settings().anthropic_api_key
+        if not key:
+            sys.exit("set LEDGERLINE_ANTHROPIC_API_KEY in .env")
+        claude = ClaudeLLM(key.get_secret_value())
+        saved = args.recording or Path(f"results/evals/recording-{stamp}.jsonl")
+        budget = RunBudget(args.budget_cents * 10_000)
+        llm = BudgetedLLM(RecordingLLM(claude, saved), budget, claude.max_cost)
     elif args.model and args.recording:
         llm = ReplayLLM(args.model, args.recording)
     else:
@@ -141,15 +159,24 @@ async def main() -> int:
         await pool.close()
 
     summary = summarize(rows)
-    now = datetime.now(UTC)
-    out = Path("results/evals") / f"nl2sql-{args.mode}-{now:%Y-%m-%dT%H%M%SZ}.json"
+    broken = sum(r["llm_failed"] for r in rows)
+    out = Path("results/evals") / f"nl2sql-{args.mode}-{stamp}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     report = {
-        "kind": "harness self-check, not an LLM score" if args.mode == "check" else "replay",
+        "kind": "harness self-check, not an LLM score" if args.mode == "check" else args.mode,
         "timestamp": now.isoformat(),
         "git": source,
         "machine": meta.machine(),
-        "params": {"mode": args.mode, "model": llm.model, "database": args.database},
+        "params": {
+            "mode": args.mode,
+            "model": llm.model,
+            "database": args.database,
+            "effort": EFFORT if args.mode == "live" else None,
+            "first": args.first,
+        },
+        "complete": broken == 0,
+        "llm_failures": broken,
+        "cost_micro_usd": sum(r["cost_micro_usd"] or 0 for r in rows),
         "seconds": round(time.perf_counter() - start, 1),
         "summary": summary,
         "cases": rows,
@@ -160,6 +187,9 @@ async def main() -> int:
     for r in failed:
         print("WRONG", r["id"], r["outcome"], r["error"])
     print("wrote", out)
+    if broken:
+        print(f"INCOMPLETE: the LLM failed on {broken} questions, so this is not a score")
+        return 1
     # In check mode any miss is a bug in the gold set, guard or scorer.
     return 1 if args.mode == "check" and failed else 0
 

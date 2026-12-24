@@ -19,7 +19,8 @@ from ledgerline.ledger.concurrency import Strategy
 IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
 TABLES = (
     "ledger.accounts, ledger.journal_entries, ledger.postings, ledger.account_balances,"
-    " ledger.idempotency_keys, ledger.audit_log, ledger.agent_runs,"
+    " ledger.idempotency_keys, ledger.audit_log, ledger.agent_runs, ledger.llm_spend,"
+    " ledger.question_counts,"
     " ingest.files, ingest.aml_transactions, ingest.opening_balances"
 )
 

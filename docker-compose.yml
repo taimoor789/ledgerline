@@ -27,6 +27,7 @@ services:
     environment:
       LEDGERLINE_DATABASE_URL: postgresql://ledger_api:ledger_api@postgres:5432/ledgerline
       LEDGERLINE_AGENT_DATABASE_URL: postgresql://ledger_agent:ledger_agent@postgres:5432/ledgerline
+      LEDGERLINE_ANTHROPIC_API_KEY: ${LEDGERLINE_ANTHROPIC_API_KEY:-}
       LEDGERLINE_TRANSFER_STRATEGY: ${LEDGERLINE_TRANSFER_STRATEGY:-locking}
       LEDGERLINE_POOL_MAX_SIZE: ${LEDGERLINE_POOL_MAX_SIZE:-20}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}

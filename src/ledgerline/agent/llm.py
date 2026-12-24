@@ -23,7 +23,11 @@ class Completion:
 
 
 class LLMError(Exception):
-    """The provider failed or gave no usable answer."""
+    """The provider failed or gave no usable answer. A cost of None means unknown."""
+
+    def __init__(self, message: str, cost_micro_usd: int | None = None) -> None:
+        super().__init__(message)
+        self.cost_micro_usd = cost_micro_usd
 
 
 class LLM(Protocol):

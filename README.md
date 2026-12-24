@@ -63,13 +63,19 @@ curl -i -X POST localhost:8000/transfers -H 'Idempotency-Key: t1' -H 'content-ty
 
 ## Questions to SQL
 
-`POST /agent/ask` takes a question in English, has an LLM write one query, runs it, and returns the answer with the SQL and rows. No LLM provider is wired in yet, so the endpoint returns 503 outside the tests.
+`POST /agent/ask` takes a question in English, has an LLM write one query, runs it, and returns the answer with the SQL and rows. It uses Claude Haiku 5.5. Without an API key the endpoint returns 503.
 
 Safety doesn't depend on the prompt:
 
 1. **Database role.** The agent connects as `agent_reader`, which can read five documented views and nothing else. The laundering labels aren't in any of them.
 2. **SQL guard.** The query is parsed and checked against an allowlist: one `SELECT`, known tables, functions and types, and a forced row limit. What runs is regenerated from the checked syntax tree.
 3. **Limits.** Read-only transaction, statement timeout, memory cap, and a cost ceiling checked with `EXPLAIN` first.
+
+Neither does spending:
+
+- **Budget.** Before each LLM call, the most it could cost is set aside in Postgres; the unused part is returned afterwards. Defaults are $1 a day and $9 in total, shared by all API processes.
+- **Rate limits.** 5 questions a minute and 50 a day per visitor, 20 a minute overall. Extra requests get a 429 before the LLM is called.
+- **Size caps.** Questions, prompts and replies all have a maximum length.
 
 `agent.payments` is a stored view, refreshed after each load. New API transfers show up in it only after `agent.refresh_payments()`.
 
@@ -80,6 +86,8 @@ uv run python -m evals.fixture evals.csv
 uv run python -m bench.ingest evals.csv --fresh --database ledgerline_evals
 uv run python -m evals.run --mode check --database ledgerline_evals
 ```
+
+With `LEDGERLINE_ANTHROPIC_API_KEY` in `.env`, `--mode live` scores the real LLM and stops at `--budget-cents` (default 50).
 
 ## Benchmarks
 
