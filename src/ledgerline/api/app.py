@@ -27,6 +27,8 @@ class Agent:
     limits: Limits = field(default_factory=Limits)
     schema: str | None = None
     rates: Rates = field(default_factory=Rates)
+    # An investigation costs several times what a question does.
+    investigate_rates: Rates = field(default_factory=lambda: Rates(2, 10, 5))
 
 
 def create_app(

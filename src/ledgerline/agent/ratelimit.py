@@ -31,13 +31,13 @@ def visitor(host: str | None) -> str:
     return str(ip)
 
 
-async def count_question(pool: asyncpg.Pool, who: str, rates: Rates) -> None:
+async def count_question(pool: asyncpg.Pool, who: str, rates: Rates, kind: str = "") -> None:
     """Raises 429 over a limit. The rollback means refused questions don't count."""
     async with pool.acquire() as conn, conn.transaction():
         for bucket, seconds, limit in (
-            (f"visitor:{who}", MINUTE, rates.visitor_per_minute),
-            (f"visitor:{who}", DAY, rates.visitor_per_day),
-            ("all", MINUTE, rates.all_per_minute),
+            (f"{kind}visitor:{who}", MINUTE, rates.visitor_per_minute),
+            (f"{kind}visitor:{who}", DAY, rates.visitor_per_day),
+            (f"{kind}all", MINUTE, rates.all_per_minute),
         ):
             row = await conn.fetchrow(
                 """

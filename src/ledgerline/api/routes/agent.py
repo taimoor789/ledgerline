@@ -1,13 +1,18 @@
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
+from ledgerline.agent import cases
 from ledgerline.agent.ask import ask, describe_schema, save_run
+from ledgerline.agent.investigate import MAX_RANKED, investigate
+from ledgerline.agent.lookups import Scope, TooSlow
 from ledgerline.agent.ratelimit import count_question, visitor
 from ledgerline.agent.runner import to_json
 from ledgerline.api.deps import pool
-from ledgerline.ledger.errors import RequestError
+from ledgerline.api.schemas import Id
+from ledgerline.ledger.errors import AccountNotFound, RequestError
 
 OUT_OF_USAGE = "This site is out of LLM usage for now. Please try again later."
 
@@ -20,11 +25,34 @@ class Question(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
-@router.post("/ask")
-async def ask_question(body: Question, request: Request) -> dict[str, Any]:
+class Investigate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: Annotated[Id, Field(lt=2**63)]
+    # The latest `days` before `until`, which defaults to now.
+    until: AwareDatetime | None = None
+    days: Annotated[int, Field(strict=True, ge=1, le=31)] = 14
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    approve: StrictBool
+    reviewer: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, strict=True)
+    ]
+
+
+def _agent(request: Request) -> Any:
     agent = getattr(request.app.state, "agent", None)
     if agent is None:
         raise RequestError(503, "agent_unavailable", "no LLM is configured")
+    return agent
+
+
+@router.post("/ask")
+async def ask_question(body: Question, request: Request) -> dict[str, Any]:
+    agent = _agent(request)
     who = visitor(request.client.host if request.client else None)
     await count_question(pool(request), who, agent.rates)
     if agent.schema is None:
@@ -47,3 +75,45 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
         "truncated": rows.truncated if rows else False,
         "error": OUT_OF_USAGE if result.out_of_usage else result.error,
     }
+
+
+@router.post("/investigate")
+async def investigate_account(body: Investigate, request: Request) -> dict[str, Any]:
+    agent = _agent(request)
+    who = visitor(request.client.host if request.client else None)
+    await count_question(pool(request), who, agent.investigate_rates, kind="investigate:")
+    until = body.until or datetime.now(UTC)
+    scope = Scope(start=until - timedelta(days=body.days), until=until)
+    try:
+        r = await investigate(body.account_id, llm=agent.llm, pool=agent.pool, scope=scope)
+    except TooSlow as e:
+        raise RequestError(503, "too_slow", "this account took too long to trace") from e
+    if r is None:
+        raise AccountNotFound(f"account {body.account_id} not found")
+    saved = await cases.save(pool(request), agent.llm.model, r)
+    names = {f.account_id: f.name for f in r.candidates}
+    if r.seed_facts:
+        names[r.seed] = r.seed_facts.name
+    return {
+        **saved,
+        "outcome": r.outcome,
+        "suspicious": r.suspicious,
+        "ranking": r.ranking[:MAX_RANKED],
+        "report": r.report,
+        "unsupported_numbers": r.unsupported_numbers,
+        "graph": {
+            "nodes": [{"account_id": a, "name": n} for a, n in sorted(names.items())],
+            "edges": [{k: to_json(v) for k, v in e.items()} for e in r.edges],
+        },
+        "error": OUT_OF_USAGE if r.out_of_usage else r.error,
+    }
+
+
+@router.get("/cases/{case_id}")
+async def read_case(case_id: int, request: Request) -> dict[str, Any]:
+    return await cases.get_case(pool(request), case_id)
+
+
+@router.post("/notes/{note_id}/decision")
+async def decide_note(note_id: int, body: Decision, request: Request) -> dict[str, Any]:
+    return await cases.decide(pool(request), note_id, approve=body.approve, by=body.reviewer)

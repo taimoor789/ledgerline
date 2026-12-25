@@ -47,6 +47,7 @@ ignore = ["S101"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S107", "S311", "S608"]
 "evals/fixture.py" = ["S311"]
+"evals/patterns.py" = ["S311"]
 "migrations/**" = ["S608"]
 
 [tool.mypy]
@@ -68,7 +69,7 @@ addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
 source = ["src/ledgerline", "bench", "evals"]
-omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py", "evals/run.py", "evals/fixture.py"]
+omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py", "bench/trace.py", "evals/run.py", "evals/fixture.py", "evals/patterns.py", "evals/llms.py"]
 branch = true
 
 [tool.coverage.report]
