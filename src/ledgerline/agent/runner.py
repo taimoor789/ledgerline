@@ -7,7 +7,8 @@ from typing import Any
 
 import asyncpg
 
-from ledgerline.agent.guard import SCHEMA, check
+from ledgerline import telemetry
+from ledgerline.agent.guard import SCHEMA, Checked, GuardError, check
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,19 @@ class QueryError(Exception):
 
 async def run(pool: asyncpg.Pool, sql: str, limits: Limits) -> Rows:
     """Raises GuardError or QueryError."""
-    checked = check(sql, limits.max_rows)
+    with telemetry.tracer.start_as_current_span("agent.query") as span:
+        try:
+            checked = check(sql, limits.max_rows)
+        except GuardError:
+            span.set_attribute("ledgerline.guard", "blocked")
+            raise
+        span.set_attribute("ledgerline.guard", "passed")
+        rows = await _run(pool, checked, limits)
+        span.set_attribute("ledgerline.rows", len(rows.rows))
+        return rows
+
+
+async def _run(pool: asyncpg.Pool, checked: Checked, limits: Limits) -> Rows:
     async with pool.acquire() as conn, conn.transaction(readonly=True):
         await conn.execute(
             f"SET LOCAL search_path = {SCHEMA};"

@@ -31,6 +31,13 @@ services:
       LEDGERLINE_TRANSFER_STRATEGY: ${LEDGERLINE_TRANSFER_STRATEGY:-locking}
       LEDGERLINE_POOL_MAX_SIZE: ${LEDGERLINE_POOL_MAX_SIZE:-20}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
+      LEDGERLINE_OTLP_ENDPOINT: ${LEDGERLINE_OTLP_ENDPOINT:-}
+      LEDGERLINE_TRACE_SAMPLE_PERCENT: ${LEDGERLINE_TRACE_SAMPLE_PERCENT:-100}
+      LEDGERLINE_SENTRY_DSN: ${LEDGERLINE_SENTRY_DSN:-}
+      # Workers share their metrics through files here.
+      PROMETHEUS_MULTIPROC_DIR: /tmp/metrics
+    tmpfs:
+      - /tmp/metrics:mode=1777
     ports:
       - "8000:8000"
     cpus: 3
@@ -45,6 +52,36 @@ services:
     volumes:
       - ./bench/k6:/scripts:ro
       - ./results/bench/k6:/out
+
+  # Local dashboards: docker compose --profile observe up -d
+  jaeger:
+    profiles: ["observe"]
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"
+
+  prometheus:
+    profiles: ["observe"]
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    profiles: ["observe"]
+    image: grafana/grafana:13.4.1-slim
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./docker/grafana/provisioning.yml:/etc/grafana/provisioning/datasources/ledgerline.yml:ro
+      - ./docker/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/ledgerline.yml:ro
+      - ./docker/grafana/dashboards:/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
 
 volumes:
   pgdata:

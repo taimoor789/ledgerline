@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: ledgerline
+    static_configs:
+      # The API in Docker, or one started on this machine.
+      - targets: ["api:8000", "host.docker.internal:8000"]

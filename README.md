@@ -4,7 +4,7 @@ A PostgreSQL double-entry ledger service with idempotent transfers and strict ba
 
 All data is synthetic (IBM AML synthetic transactions). No real customer data.
 
-Status: in progress. Ledger core, concurrency strategies and bulk loading are done; results and design notes land with each milestone.
+Status: in progress. The ledger, bulk loading, the question and investigation agents and bank reconciliation are done; results and design notes land with each milestone.
 
 ## Ledger core
 
@@ -110,6 +110,37 @@ uv run python -m evals.investigations --mode rules --split test    # needs the f
 uv run python -m evals.injection --mode obey --fresh
 uv run python -m bench.trace
 ```
+
+## Bank reconciliation
+
+`POST /reconciliations` takes a bank statement (dates, signed minor-unit amounts, descriptions) and matches it to the ledger. The bank doesn't know ledger ids, so matching uses the amount, the date and the other account's number, which may be shortened or missing.
+
+SQL passes run from strictest to loosest, and each sees only what is left: same amount and party within 2 days, then late payments, duplicates, wrong amounts, and finally what is missing, still in transit, from an unknown party or unexplained. Every line, and every entry in the period, gets exactly one result. Reconciling never changes the ledger.
+
+Payments that repeat with the same amount are the hard part. Pairing by nearest date strands lines that settled late; pairing oldest first hides a gap at the end of the period. So lines pair oldest first, then each gap moves to where the total delay is shortest.
+
+`POST /agent/reconciliations/{id}/suggest` asks the LLM about the lines still unexplained. Its answer is stored as advice and can't change a result.
+
+`evals.recon` builds statements from the ledger, adds normal delays and missing names, plants known errors and scores what was caught. The answer key stays out of the database, and tuning and scoring use different accounts. The errors are ones we thought of, so this measures the matcher against them, not against a real bank.
+
+```sh
+uv run python -m evals.recon --split test    # needs the full dataset
+```
+
+## Observability
+
+- **Traces.** OpenTelemetry spans for each request, SQL statement, agent step and LLM call (tokens, cost, guard verdict). Spans hold SQL text but not its parameters, and never questions, prompts or memos.
+- **Logs.** One JSON line per request with its request id and trace id, returned as `X-Request-ID` and `X-Trace-ID`.
+- **Metrics.** `GET /metrics`: response times by route, write conflicts, LLM calls and cost. Keep it off the public internet.
+- **Audit log.** Every write and agent tool call adds a row with the trace id, in the same transaction. The API role can't update or delete rows. A test fails if a write route leaves none.
+- **Errors.** Sentry, if `LEDGERLINE_SENTRY_DSN` is set, without request bodies or variable values.
+
+```sh
+docker compose --profile observe up -d
+LEDGERLINE_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile api up -d --build --wait api
+```
+
+Jaeger is on `localhost:16686`, Grafana on `localhost:3000`. `uv run python -m bench.tracing` measures what tracing costs.
 
 ## Benchmarks
 

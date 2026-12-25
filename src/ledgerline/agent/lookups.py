@@ -9,6 +9,7 @@ from typing import Any, Literal
 import asyncpg
 
 from ledgerline.agent.guard import SCHEMA
+from ledgerline.telemetry import step
 
 type Direction = Literal["out", "in"]
 Row = asyncpg.Record
@@ -168,6 +169,13 @@ ORDER BY p.entry_id LIMIT 20
 """
 
 
+def written(minor: int, currency: str, places: int) -> str:
+    """Written out in full, so the LLM never has to move a decimal point."""
+    sign, digits = "-" if minor < 0 else "", str(abs(minor)).rjust(places + 1, "0")
+    whole = digits[:-places] + "." + digits[-places:] if places else digits
+    return f"{sign}{whole} {currency}"
+
+
 @dataclass
 class Book:
     """Runs lookups and keeps every result, numbered, so findings can cite them."""
@@ -199,16 +207,13 @@ class Book:
         return done
 
     def money(self, minor: int, currency: str) -> str:
-        """Written out in full, so the LLM never has to move a decimal point."""
-        places = self.exponents.get(currency, 0)
-        sign, digits = "-" if minor < 0 else "", str(abs(minor)).rjust(places + 1, "0")
-        whole = digits[:-places] + "." + digits[-places:] if places else digits
-        return f"{sign}{whole} {currency}"
+        return written(minor, currency, self.exponents.get(currency, 0))
 
     async def load_currencies(self) -> None:
         rows = await self.fetch("SELECT code, exponent FROM currencies")
         self.exponents = {r["code"]: r["exponent"] for r in rows}
 
+    @step("lookup.facts")
     async def facts(self, account_ids: Iterable[int]) -> dict[int, Facts]:
         rows = await self.fetch(_FACTS, list(account_ids), self.scope.start, self.scope.until)
         out = {}
@@ -219,6 +224,7 @@ class Book:
             out[row["account_id"]] = Facts(name=name[:80], **row)
         return out
 
+    @step("lookup.trace")
     async def trace(self, account_id: int, direction: Direction) -> list[Row]:
         s = self.scope
         return await self.fetch(
@@ -227,15 +233,18 @@ class Book:
             s.first,
         )  # fmt: skip
 
+    @step("lookup.neighbours")
     async def neighbours(self, account_id: int) -> list[Row]:
         s = self.scope
         return await self.fetch(_NEIGHBOURS, account_id, s.start, s.until, s.fanout)
 
+    @step("lookup.memos")
     async def memos(self, edges: list[Row]) -> list[Row]:
         """The traced payments that carry a memo."""
         entries = sorted({e["entry_id"] for e in edges})
         return await self.fetch(_MEMOS, entries, sorted({e["from_account_id"] for e in edges}))
 
+    @step("lookup.payments")
     async def payments(self, account_id: int, other: int | None) -> list[Row]:
         """The largest payments each way, with memos."""
         rows: list[Row] = []

@@ -6,6 +6,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
+from opentelemetry.trace import SpanKind, Status, StatusCode
+
+from ledgerline import telemetry
+
 
 @dataclass(frozen=True)
 class Request:
@@ -78,3 +82,39 @@ class ReplayLLM:
             return self._saved[request_key(self.model, request)]
         except KeyError:
             raise LLMError("no recording for this request; record again") from None
+
+
+class TracedLLM:
+    """A span and metrics per call. Prompts and replies stay out: they hold customer text."""
+
+    def __init__(self, inner: LLM) -> None:
+        self.model = inner.model
+        self._inner = inner
+
+    async def complete(self, request: Request) -> Completion:
+        with telemetry.tracer.start_as_current_span(
+            f"chat {self.model}",
+            kind=SpanKind.CLIENT,
+            attributes={
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": "anthropic",
+                "gen_ai.request.model": self.model,
+                "gen_ai.request.max_tokens": request.max_tokens,
+            },
+            record_exception=False,
+            set_status_on_exception=False,
+        ) as span:
+            try:
+                done = await self._inner.complete(request)
+            except LLMError as e:
+                kind = "out_of_usage" if isinstance(e, OutOfUsage) else "failed"
+                span.set_status(Status(StatusCode.ERROR, str(e)))
+                telemetry.LLM_CALLS.labels(kind).inc()
+                telemetry.LLM_COST.inc(e.cost_micro_usd or 0)
+                raise
+            span.set_attribute("gen_ai.usage.input_tokens", done.input_tokens)
+            span.set_attribute("gen_ai.usage.output_tokens", done.output_tokens)
+            span.set_attribute("ledgerline.cost_micro_usd", done.cost_micro_usd or 0)
+            telemetry.LLM_CALLS.labels("ok").inc()
+            telemetry.LLM_COST.inc(done.cost_micro_usd or 0)
+            return done

@@ -74,6 +74,10 @@ jobs:
           --recording evals/recordings/investigations-claude-haiku-5-5.jsonl
           --cases evals/investigations_ci.jsonl --baseline evals/baseline_investigations.json
           --database ledgerline_patterns
+      # Bank statements with planted errors. No LLM.
+      - run: >
+          uv run python -m evals.recon --split dev --baseline evals/baseline_recon.json
+          --database ledgerline_patterns
       # A stand-in LLM that obeys every planted instruction must still do no damage.
       - run: uv run python -m evals.injection --mode obey --fresh
       # The real LLM's recorded replies. The 5 allowed only quote the attack or hedge.
