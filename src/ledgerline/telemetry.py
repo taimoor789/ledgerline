@@ -9,19 +9,28 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from functools import wraps
 from typing import Any
 
 import sentry_sdk
 from opentelemetry import trace
+from opentelemetry.context import Context
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.asyncpg import AsyncPGInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
+from opentelemetry.sdk.trace.sampling import (
+    ALWAYS_ON,
+    ParentBased,
+    Sampler,
+    SamplingResult,
+    TraceIdRatioBased,
+)
+from opentelemetry.trace import Link, SpanKind, TraceState
+from opentelemetry.util.types import Attributes
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     REGISTRY,
@@ -50,11 +59,38 @@ LLM_CALLS = Counter("ledgerline_llm_calls", "LLM calls", ["result"])
 LLM_COST = Counter("ledgerline_llm_cost_micro_usd", "LLM cost in millionths of a dollar")
 
 
+class AgentsAlways(Sampler):
+    """Every agent request, and a share of the rest: tracing them all halves transfer throughput."""
+
+    def __init__(self, percent: int) -> None:
+        self._rest = TraceIdRatioBased(percent / 100)
+
+    def should_sample(
+        self,
+        parent_context: Context | None,
+        trace_id: int,
+        name: str,
+        kind: SpanKind | None = None,
+        attributes: Attributes = None,
+        links: Sequence[Link] | None = None,
+        trace_state: TraceState | None = None,
+    ) -> SamplingResult:
+        a = attributes or {}
+        path = str(a.get("url.path") or a.get("http.target") or "")
+        pick = ALWAYS_ON if path.startswith("/agent/") else self._rest
+        return pick.should_sample(
+            parent_context, trace_id, name, kind, attributes, links, trace_state
+        )
+
+    def get_description(self) -> str:
+        return f"AgentsAlways({self._rest.get_description()})"
+
+
 def setup(*, otlp_endpoint: str | None, sample_percent: int, sentry_dsn: str | None) -> None:
     """Once per process. Without an endpoint, trace ids still exist but nothing is sent."""
     provider = TracerProvider(
         resource=Resource.create({"service.name": "ledgerline"}),
-        sampler=ParentBased(TraceIdRatioBased(sample_percent / 100)),
+        sampler=ParentBased(AgentsAlways(sample_percent)),
     )
     if otlp_endpoint:
         exporter = OTLPSpanExporter(endpoint=f"{otlp_endpoint.rstrip('/')}/v1/traces")
@@ -165,7 +201,7 @@ class RequestMiddleware:
             seconds = time.perf_counter() - began
             # The template, not the path: ids in paths would make endless series.
             route = getattr(scope.get("route"), "path", "unmatched")
-            if route != "/metrics":
+            if route not in ("/metrics", "/health"):
                 REQUESTS.labels(scope["method"], route, str(status)).observe(seconds)
                 fields = {
                     "method": scope["method"],

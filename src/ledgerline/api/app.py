@@ -84,6 +84,11 @@ def create_app(
     app.include_router(agent.router)
     app.include_router(reconciliations.router)
 
+    @app.get("/health", include_in_schema=False)
+    async def _health() -> dict[str, str]:
+        await app.state.pool.fetchval("SELECT 1")
+        return {"status": "ok"}
+
     @app.get("/metrics", include_in_schema=False)
     async def _metrics() -> Response:
         body, kind = telemetry.metrics()
@@ -91,7 +96,7 @@ def create_app(
 
     app.add_middleware(telemetry.RequestMiddleware)
     FastAPIInstrumentor.instrument_app(
-        app, excluded_urls="/metrics", exclude_spans=["receive", "send"]
+        app, excluded_urls="/metrics,/health", exclude_spans=["receive", "send"]
     )
     return app
 

@@ -120,7 +120,9 @@ async def test_question_trace(
     assert saved["trace_id"] == trace_id
 
 
-async def test_metrics(app_client: httpx.AsyncClient) -> None:
+async def test_metrics(app_client: httpx.AsyncClient, logged: list[dict[str, object]]) -> None:
+    assert (await app_client.get("/health")).json() == {"status": "ok"}
+    assert logged == []
     await account(app_client, "a", allow_negative=True)
     await app_client.get("/accounts/1/balance")
     await app_client.get("/accounts/2/balance")
@@ -131,6 +133,7 @@ async def test_metrics(app_client: httpx.AsyncClient) -> None:
     assert f'ledgerline_request_seconds_count{{{labels},status="404"}}' in text
     assert 'route="unmatched"' in text
     assert "/nowhere" not in text
+    assert "/health" not in text
 
 
 async def test_a_crash_is_logged_and_counted(
@@ -196,6 +199,19 @@ async def test_every_write_is_audited(app_client: httpx.AsyncClient, pool: async
         seen.add(path.replace(str(entry), "{entry_id}") if "reversals" in path else path)
     paths = {p for p, item in app.openapi()["paths"].items() for m in item if m != "get"}
     assert len(seen) == len(paths), paths
+
+
+@pytest.mark.parametrize("key", ["http.target", "url.path"])
+def test_agent_requests_are_always_traced(key: str) -> None:
+    def kept(percent: int, path: str) -> int:
+        provider = TracerProvider(sampler=telemetry.AgentsAlways(percent))
+        tracer = provider.get_tracer("t")
+        spans = [tracer.start_span("x", attributes={key: path}) for _ in range(1_000)]
+        return sum(s.get_span_context().trace_flags.sampled for s in spans)
+
+    assert kept(0, "/agent/ask") == 1_000
+    assert kept(0, "/transfers") == 0
+    assert 50 < kept(10, "/transfers") < 170
 
 
 def test_setup_sends_spans_and_keeps_errors_private() -> None:

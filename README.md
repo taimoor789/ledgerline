@@ -129,7 +129,7 @@ uv run python -m evals.recon --split test    # needs the full dataset
 
 ## Observability
 
-- **Traces.** OpenTelemetry spans for each request, SQL statement, agent step and LLM call (tokens, cost, guard verdict). Spans hold SQL text but not its parameters, and never questions, prompts or memos.
+- **Traces.** OpenTelemetry spans for each request, SQL statement, agent step and LLM call (tokens, cost, guard verdict). Spans hold SQL text but not its parameters, and never questions, prompts or memos. Agent requests are always traced and other requests one in ten (`LEDGERLINE_TRACE_SAMPLE_PERCENT`), because tracing every transfer costs a lot of throughput.
 - **Logs.** One JSON line per request with its request id and trace id, returned as `X-Request-ID` and `X-Trace-ID`.
 - **Metrics.** `GET /metrics`: response times by route, write conflicts, LLM calls and cost. Keep it off the public internet.
 - **Audit log.** Every write and agent tool call adds a row with the trace id, in the same transaction. The API role can't update or delete rows. A test fails if a write route leaves none.

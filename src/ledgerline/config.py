@@ -23,5 +23,6 @@ class Settings(BaseSettings):
     llm_total_budget_micro_usd: int = 9_000_000
     # Where to send traces, e.g. http://localhost:4318. Unset: nothing is sent.
     otlp_endpoint: str | None = None
-    trace_sample_percent: int = Field(default=100, ge=0, le=100)
+    # Agent requests are always traced; this is for everything else.
+    trace_sample_percent: int = Field(default=10, ge=0, le=100)
     sentry_dsn: str | None = None

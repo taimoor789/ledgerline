@@ -32,7 +32,7 @@ services:
       LEDGERLINE_POOL_MAX_SIZE: ${LEDGERLINE_POOL_MAX_SIZE:-20}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
       LEDGERLINE_OTLP_ENDPOINT: ${LEDGERLINE_OTLP_ENDPOINT:-}
-      LEDGERLINE_TRACE_SAMPLE_PERCENT: ${LEDGERLINE_TRACE_SAMPLE_PERCENT:-100}
+      LEDGERLINE_TRACE_SAMPLE_PERCENT: ${LEDGERLINE_TRACE_SAMPLE_PERCENT:-10}
       LEDGERLINE_SENTRY_DSN: ${LEDGERLINE_SENTRY_DSN:-}
       # Workers share their metrics through files here.
       PROMETHEUS_MULTIPROC_DIR: /tmp/metrics
@@ -64,6 +64,7 @@ services:
   prometheus:
     profiles: ["observe"]
     image: prom/prometheus:v3.17.0
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
