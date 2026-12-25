@@ -17,5 +17,5 @@ RUN useradd --system --no-create-home app
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=2s --timeout=2s --retries=30 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs')"
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
 CMD ["uvicorn", "--factory", "ledgerline.api.app:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

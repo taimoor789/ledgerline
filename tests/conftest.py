@@ -20,7 +20,8 @@ IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
 TABLES = (
     "ledger.accounts, ledger.journal_entries, ledger.postings, ledger.account_balances,"
     " ledger.idempotency_keys, ledger.audit_log, ledger.agent_runs, ledger.llm_spend,"
-    " ledger.question_counts, ledger.cases, ledger.case_notes,"
+    " ledger.question_counts, ledger.cases, ledger.case_notes, ledger.bank_statements,"
+    " ledger.bank_statement_lines, ledger.recon_results, ledger.recon_notes,"
     " ingest.files, ingest.aml_transactions, ingest.opening_balances"
 )
 

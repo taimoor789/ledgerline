@@ -4,7 +4,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
-from ledgerline.agent import cases
+from ledgerline.agent import cases, reconcile
 from ledgerline.agent.ask import ask, describe_schema, save_run
 from ledgerline.agent.investigate import MAX_RANKED, investigate
 from ledgerline.agent.lookups import Scope, TooSlow
@@ -117,3 +117,19 @@ async def read_case(case_id: int, request: Request) -> dict[str, Any]:
 @router.post("/notes/{note_id}/decision")
 async def decide_note(note_id: int, body: Decision, request: Request) -> dict[str, Any]:
     return await cases.decide(pool(request), note_id, approve=body.approve, by=body.reviewer)
+
+
+@router.post("/reconciliations/{statement_id}/suggest")
+async def suggest_matches(statement_id: int, request: Request) -> dict[str, Any]:
+    agent = _agent(request)
+    who = visitor(request.client.host if request.client else None)
+    await count_question(pool(request), who, agent.investigate_rates, kind="reconcile:")
+    async with pool(request).acquire() as conn:
+        left = await reconcile.leftovers(conn, statement_id)
+    if left is None:
+        raise RequestError(404, "statement_not_found", f"statement {statement_id} not found")
+    s = await reconcile.suggest(left, agent.llm)
+    saved = await reconcile.save(pool(request), agent.llm.model, statement_id, left, s)
+    if s.out_of_usage:
+        raise RequestError(503, "llm_out_of_usage", OUT_OF_USAGE)
+    return {**saved, "outcome": s.outcome, "pairs": s.pairs, "summary": s.summary, "error": s.error}

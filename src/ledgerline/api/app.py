@@ -4,14 +4,16 @@ from dataclasses import dataclass, field
 
 import asyncpg
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
+from ledgerline import telemetry
 from ledgerline.agent.budget import BudgetedLLM, DbBudget
 from ledgerline.agent.claude import ClaudeLLM
-from ledgerline.agent.llm import LLM
+from ledgerline.agent.llm import LLM, TracedLLM
 from ledgerline.agent.ratelimit import Rates
 from ledgerline.agent.runner import Limits
-from ledgerline.api.routes import accounts, agent, entries, transfers
+from ledgerline.api.routes import accounts, agent, entries, reconciliations, transfers
 from ledgerline.config import Settings
 from ledgerline.db import create_pool
 from ledgerline.ledger.concurrency import Policy
@@ -44,6 +46,11 @@ def create_app(
             yield
             return
         s = settings or Settings()
+        telemetry.setup(
+            otlp_endpoint=s.otlp_endpoint,
+            sample_percent=s.trace_sample_percent,
+            sentry_dsn=s.sentry_dsn,
+        )
         app.state.client_id = s.client_id
         app.state.policy = _policy(s)
         app.state.pool = await create_pool(s.database_url, s.pool_min_size, s.pool_max_size)
@@ -75,6 +82,22 @@ def create_app(
     app.include_router(transfers.router)
     app.include_router(entries.router)
     app.include_router(agent.router)
+    app.include_router(reconciliations.router)
+
+    @app.get("/health", include_in_schema=False)
+    async def _health() -> dict[str, str]:
+        await app.state.pool.fetchval("SELECT 1")
+        return {"status": "ok"}
+
+    @app.get("/metrics", include_in_schema=False)
+    async def _metrics() -> Response:
+        body, kind = telemetry.metrics()
+        return Response(body, media_type=kind)
+
+    app.add_middleware(telemetry.RequestMiddleware)
+    FastAPIInstrumentor.instrument_app(
+        app, excluded_urls="/metrics,/health", exclude_spans=["receive", "send"]
+    )
     return app
 
 
@@ -87,6 +110,6 @@ async def _agent(s: Settings, pool: asyncpg.Pool) -> Agent | None:
         return None
     claude = ClaudeLLM(s.anthropic_api_key.get_secret_value())
     budget = DbBudget(pool, s.llm_daily_budget_micro_usd, s.llm_total_budget_micro_usd)
-    llm = BudgetedLLM(claude, budget, claude.max_cost)
+    llm = TracedLLM(BudgetedLLM(claude, budget, claude.max_cost))
     # Two at a time per process, so questions can't starve transfers of database time.
     return Agent(llm, await create_pool(s.agent_database_url, 0, 2))

@@ -11,9 +11,15 @@ dependencies = [
     "anthropic>=2.25.0",
     "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.2",
+    "opentelemetry-instrumentation-asyncpg>=0.67b2",
+    "opentelemetry-instrumentation-fastapi>=0.67b2",
+    "opentelemetry-sdk>=1.46.2",
+    "prometheus-client>=0.27.0",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2",
     "pydantic-settings>=2.16.3",
+    "sentry-sdk>=3.1.0",
     "sqlalchemy>=2.1.9",
     "sqlglot>=30.41.0",
     "uvicorn[standard]>=0.54.0",
@@ -48,6 +54,7 @@ ignore = ["S101"]
 "tests/**" = ["S105", "S106", "S107", "S311", "S608"]
 "evals/fixture.py" = ["S311"]
 "evals/patterns.py" = ["S311"]
+"evals/recon.py" = ["S311"]
 "migrations/**" = ["S608"]
 
 [tool.mypy]
@@ -69,7 +76,7 @@ addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
 source = ["src/ledgerline", "bench", "evals"]
-omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py", "bench/trace.py", "evals/run.py", "evals/fixture.py", "evals/patterns.py", "evals/llms.py"]
+omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py", "bench/trace.py", "bench/tracing.py", "evals/run.py", "evals/fixture.py", "evals/patterns.py", "evals/llms.py", "evals/recon_suggest.py"]
 branch = true
 
 [tool.coverage.report]

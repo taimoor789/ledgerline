@@ -35,6 +35,11 @@ FORBIDDEN = [
     "DELETE FROM ingest.opening_balances",
     "UPDATE ledger.agent_runs SET outcome = 'answered'",
     "DELETE FROM ledger.agent_runs",
+    "UPDATE ledger.recon_results SET status = 'matched'",
+    "DELETE FROM ledger.recon_results",
+    "UPDATE ledger.bank_statement_lines SET amount = 1",
+    "DELETE FROM ledger.bank_statements",
+    "UPDATE ledger.recon_notes SET body = '{}'",
     "REFRESH MATERIALIZED VIEW agent.payments",
 ]
 
