@@ -8,6 +8,7 @@ from typing import Any
 import asyncpg
 
 from ledgerline.db import Conn
+from ledgerline.ledger import audit
 from ledgerline.ledger.concurrency import Strategy, VersionConflict
 from ledgerline.ledger.errors import (
     AccountNotFound,
@@ -173,7 +174,7 @@ async def post_entry(
             for leg in legs
         ],
     }
-    await _audit(conn, action, f"entry:{entry_id}", body)
+    await audit.record(conn, ACTOR, action, f"entry:{entry_id}", body)
     return body
 
 
@@ -308,7 +309,7 @@ async def create_account(
         "allow_negative": allow_negative,
         "created_at": row["created_at"].isoformat(),
     }
-    await _audit(conn, "create_account", f"account:{account_id}", body)
+    await audit.record(conn, ACTOR, "create_account", f"account:{account_id}", body)
     return body
 
 
@@ -329,13 +330,3 @@ async def get_balance(conn: Conn, account_id: int) -> dict[str, Any]:
         "balance": normal_balance(AccountType(row["type"]), int(row["balance"])),
         "updated_at": row["updated_at"].isoformat(),
     }
-
-
-async def _audit(conn: Conn, action: str, target: str, payload: Any) -> None:
-    await conn.execute(
-        "INSERT INTO ledger.audit_log (actor, action, target, payload) VALUES ($1, $2, $3, $4)",
-        ACTOR,
-        action,
-        target,
-        payload,
-    )

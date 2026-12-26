@@ -15,6 +15,7 @@ import asyncpg
 from ledgerline.agent import rules
 from ledgerline.agent.llm import LLM, Completion, LLMError, OutOfUsage, Request
 from ledgerline.agent.lookups import Book, Facts, Lookup, Row, Scope, TooSlow
+from ledgerline.telemetry import step
 
 MAX_CANDIDATES = 60
 MAX_EDGES = 60
@@ -96,6 +97,7 @@ class Investigated:
             self.cost_micro_usd = (self.cost_micro_usd or 0) + cost
 
 
+@step("agent.investigate")
 async def investigate(
     seed: int, *, llm: LLM | None, pool: asyncpg.Pool, scope: Scope
 ) -> Investigated | None:

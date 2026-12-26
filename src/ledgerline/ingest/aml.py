@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from ledgerline.db import Conn
+from ledgerline.ledger import audit
 
 # IBM AML currency names -> ledger currency codes.
 CURRENCY_CODES = {
@@ -202,13 +203,7 @@ async def _advance(conn: Conn, file_id: int, stage: Stage, rows_done: int | None
 
 
 async def _audit(conn: Conn, action: str, file_id: int, payload: dict[str, object]) -> None:
-    await conn.execute(
-        "INSERT INTO ledger.audit_log (actor, action, target, payload) VALUES ($1, $2, $3, $4)",
-        ACTOR,
-        action,
-        f"ingest_file:{file_id}",
-        payload,
-    )
+    await audit.record(conn, ACTOR, action, f"ingest_file:{file_id}", payload)
 
 
 async def _create_accounts(conn: Conn, file_id: int) -> int:

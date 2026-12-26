@@ -6,7 +6,7 @@ from typing import Any
 import asyncpg
 
 from ledgerline.agent.investigate import MAX_RANKED, Investigated
-from ledgerline.db import Conn
+from ledgerline.ledger import audit
 from ledgerline.ledger.errors import RequestError
 
 
@@ -16,23 +16,27 @@ async def save(pool: asyncpg.Pool, model: str | None, r: Investigated) -> dict[s
         run_id: int = await conn.fetchval(
             """
             INSERT INTO ledger.agent_runs (kind, input, outcome, error, row_count, attempts, model,
-              latency_ms, input_tokens, output_tokens, cost_micro_usd)
-            VALUES ('investigate', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+              latency_ms, input_tokens, output_tokens, cost_micro_usd, trace_id)
+            VALUES ('investigate', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             RETURNING id
             """,
             str(r.seed), r.outcome, r.error, len(r.candidates), r.llm_calls, model, r.latency_ms,
-            r.input_tokens, r.output_tokens, r.cost_micro_usd,
+            r.input_tokens, r.output_tokens, r.cost_micro_usd, audit.trace_id(),
         )  # fmt: skip
+        await audit.record(conn, "agent", "investigate", f"run:{run_id}", {"account_id": r.seed})
         ids = {}
         for q in r.lookups:
             ids[q.id] = await conn.fetchval(
                 """
                 INSERT INTO ledger.agent_runs (kind, parent_id, input, outcome, row_count, attempts,
-                  latency_ms, input_tokens, output_tokens)
-                VALUES ('tool', $1, $2, 'answered', $3, 1, $4, 0, 0) RETURNING id
+                  latency_ms, input_tokens, output_tokens, trace_id)
+                VALUES ('tool', $1, $2, 'answered', $3, 1, $4, 0, 0, $5) RETURNING id
                 """,
                 run_id, json.dumps({"tool": q.tool, **q.args}), q.row_count, q.ms,
+                audit.trace_id(),
             )  # fmt: skip
+            call = {"tool": q.tool, **q.args}
+            await audit.record(conn, "agent", "tool_call", f"run:{ids[q.id]}", call)
         saved: dict[str, Any] = {"run_id": run_id, "case_id": None, "note_id": None, "runs": ids}
         if r.report is None:
             return saved
@@ -55,7 +59,8 @@ async def save(pool: asyncpg.Pool, model: str | None, r: Investigated) -> dict[s
             body,
             cited,
         )
-        await _audit(conn, "agent", "propose_note", saved["note_id"], {"case_id": saved["case_id"]})
+        case = {"case_id": saved["case_id"]}
+        await audit.record(conn, "agent", "propose_note", f"note:{saved['note_id']}", case)
         return saved
 
 
@@ -96,18 +101,8 @@ async def decide(pool: asyncpg.Pool, note_id: int, *, approve: bool, by: str) ->
                 status,
                 by,
             )
-            await _audit(conn, by, f"{status}_note", note_id, {})
+            await audit.record(conn, by, f"{status}_note", f"note:{note_id}", {})
             return {"note_id": note_id, "status": status, "decided_by": by}
         if note["status"] != status:
             raise RequestError(409, "already_decided", f"note {note_id} is {note['status']}")
         return {"note_id": note_id, "status": status, "decided_by": note["decided_by"]}
-
-
-async def _audit(conn: Conn, actor: str, action: str, note_id: int, payload: Any) -> None:
-    await conn.execute(
-        "INSERT INTO ledger.audit_log (actor, action, target, payload) VALUES ($1, $2, $3, $4)",
-        actor,
-        action,
-        f"note:{note_id}",
-        payload,
-    )

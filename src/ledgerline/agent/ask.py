@@ -10,6 +10,8 @@ import asyncpg
 from ledgerline.agent.guard import SCHEMA, GuardError
 from ledgerline.agent.llm import LLM, Completion, LLMError, OutOfUsage, Request
 from ledgerline.agent.runner import Limits, QueryError, Rows, run, to_json
+from ledgerline.ledger import audit
+from ledgerline.telemetry import step
 
 MAX_ATTEMPTS = 2
 EXPLAIN_ROWS = 50
@@ -87,6 +89,7 @@ async def describe_schema(pool: asyncpg.Pool) -> str:
     return "\n".join(out).strip()
 
 
+@step("agent.ask")
 async def ask(
     question: str,
     *,
@@ -171,14 +174,18 @@ def _answer_request(question: str, rows: Rows) -> Request:
 
 
 async def save_run(pool: asyncpg.Pool, model: str, a: Asked) -> int:
-    run_id: int = await pool.fetchval(
-        """
-        INSERT INTO ledger.agent_runs (kind, input, outcome, sql, error, row_count, attempts,
-          model, latency_ms, input_tokens, output_tokens, cost_micro_usd)
-        VALUES ('ask', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-        RETURNING id
-        """,
-        a.question, a.outcome, a.sql, a.error, len(a.rows.rows) if a.rows else None, a.attempts,
-        model, a.latency_ms, a.input_tokens, a.output_tokens, a.cost_micro_usd,
-    )  # fmt: skip
+    async with pool.acquire() as conn, conn.transaction():
+        run_id: int = await conn.fetchval(
+            """
+            INSERT INTO ledger.agent_runs (kind, input, outcome, sql, error, row_count, attempts,
+              model, latency_ms, input_tokens, output_tokens, cost_micro_usd, trace_id)
+            VALUES ('ask', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            RETURNING id
+            """,
+            a.question, a.outcome, a.sql, a.error, len(a.rows.rows) if a.rows else None,
+            a.attempts, model, a.latency_ms, a.input_tokens, a.output_tokens, a.cost_micro_usd,
+            audit.trace_id(),
+        )  # fmt: skip
+        ran = {"outcome": a.outcome, "sql": a.sql}
+        await audit.record(conn, "agent", "ask", f"run:{run_id}", ran)
     return run_id

@@ -11,6 +11,7 @@ from typing import Any
 
 import asyncpg
 
+from ledgerline import telemetry
 from ledgerline.db import Conn
 from ledgerline.ledger.concurrency import RETRYABLE, Policy, retry_reason
 from ledgerline.ledger.errors import LedgerError, RequestError
@@ -71,7 +72,9 @@ async def execute(
             outcome = await _attempt(pool, client_id, key, req_hash, handler, policy)
         except RETRYABLE as e:
             retries[retry_reason(e)] += 1
+            telemetry.RETRIES.labels(retry_reason(e)).inc()
             if attempt == policy.max_attempts:
+                telemetry.GAVE_UP.inc()
                 raise RequestError(
                     503,
                     "contention",
