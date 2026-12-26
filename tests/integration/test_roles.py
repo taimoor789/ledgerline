@@ -41,6 +41,11 @@ FORBIDDEN = [
     "DELETE FROM ledger.bank_statements",
     "UPDATE ledger.recon_notes SET body = '{}'",
     "REFRESH MATERIALIZED VIEW agent.payments",
+    "SELECT * FROM ledger.outbox_events",
+    "UPDATE ledger.saved_answers SET body = '{}'",
+    "UPDATE ledger.outbox_events SET published_at = now()",
+    "DELETE FROM ledger.outbox_events",
+    "INSERT INTO reporting.daily_activity VALUES ('2022-09-01', 'USD', 'transfer', 1, 1)",
 ]
 
 
@@ -55,7 +60,7 @@ async def test_everything_owned_by_ledger_owner(admin: asyncpg.Pool) -> None:
         """
         SELECT c.relname, pg_get_userbyid(c.relowner) AS owner
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('ledger', 'ingest', 'agent')
+        WHERE n.nspname IN ('ledger', 'ingest', 'agent', 'reporting')
           AND c.relkind IN ('r', 'p', 'i', 'I', 'S', 'v', 'm')
         """
     )

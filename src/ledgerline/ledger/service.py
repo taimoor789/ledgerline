@@ -8,6 +8,7 @@ from typing import Any
 import asyncpg
 
 from ledgerline.db import Conn
+from ledgerline.events import outbox
 from ledgerline.ledger import audit
 from ledgerline.ledger.concurrency import Strategy, VersionConflict
 from ledgerline.ledger.errors import (
@@ -175,6 +176,7 @@ async def post_entry(
         ],
     }
     await audit.record(conn, ACTOR, action, f"entry:{entry_id}", body)
+    await outbox.add(conn, outbox.ENTRIES, str(entry_id), {"kind": action, **body})
     return body
 
 

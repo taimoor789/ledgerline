@@ -18,6 +18,9 @@ def _url() -> str:
 def run() -> None:
     engine = create_engine(_url(), poolclass=pool.NullPool)
     with engine.connect() as conn:
+        # Hosted databases give no superuser. This lets the migrating role act as roles it creates.
+        conn.exec_driver_sql("SET createrole_self_grant = 'set, inherit'")
+        conn.commit()
         context.configure(connection=conn, transaction_per_migration=True)
         with context.begin_transaction():
             context.run_migrations()

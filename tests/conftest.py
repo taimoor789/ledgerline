@@ -22,6 +22,7 @@ TABLES = (
     " ledger.idempotency_keys, ledger.audit_log, ledger.agent_runs, ledger.llm_spend,"
     " ledger.question_counts, ledger.cases, ledger.case_notes, ledger.bank_statements,"
     " ledger.bank_statement_lines, ledger.recon_results, ledger.recon_notes,"
+    " ledger.outbox_events, ledger.saved_answers, reporting.seen_events, reporting.daily_activity,"
     " ingest.files, ingest.aml_transactions, ingest.opening_balances"
 )
 
@@ -56,6 +57,10 @@ class Db:
         return self.url("ledger_api", "ledger_api")
 
     @property
+    def events(self) -> str:
+        return self.url("ledger_events", "ledger_events")
+
+    @property
     def agent(self) -> str:
         return self.url("ledger_agent", "ledger_agent")
 
@@ -80,6 +85,9 @@ def db() -> Iterator[Db]:
             conn.execute("CREATE ROLE ledger_api LOGIN PASSWORD 'ledger_api' IN ROLE ledger_writer")
             conn.execute(
                 "CREATE ROLE ledger_agent LOGIN PASSWORD 'ledger_agent' IN ROLE agent_reader"
+            )
+            conn.execute(
+                "CREATE ROLE ledger_events LOGIN PASSWORD 'ledger_events' IN ROLE event_worker"
             )
             # Fast deadlock detection, so a broken lock order fails tests quickly.
             conn.execute("ALTER SYSTEM SET deadlock_timeout = '50ms'")
@@ -108,6 +116,13 @@ async def pool(db: Db) -> AsyncIterator[asyncpg.Pool]:
 @pytest.fixture(scope="session")
 async def agent_pool(db: Db) -> AsyncIterator[asyncpg.Pool]:
     p = await create_pool(db.agent, 1, 4)
+    yield p
+    await p.close()
+
+
+@pytest.fixture(scope="session")
+async def events_pool(db: Db) -> AsyncIterator[asyncpg.Pool]:
+    p = await create_pool(db.events, 1, 4)
     yield p
     await p.close()
 
