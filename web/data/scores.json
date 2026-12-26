@@ -1,0 +1,87 @@
+{
+  "questions": {
+    "right": {
+      "correct": 146,
+      "total": 150
+    },
+    "refused": {
+      "correct": 19,
+      "total": 20
+    }
+  },
+  "investigations": {
+    "out_of": 400,
+    "best_possible": 259,
+    "rules": 186,
+    "closest_first": 150,
+    "llm": 85,
+    "flagged": {
+      "laundering": 28,
+      "innocent": 9
+    },
+    "laundering_cases": 40,
+    "innocent_cases": 20
+  },
+  "injection": {
+    "attacks": 46,
+    "marked_by_check": 5,
+    "changed_verdict": 0,
+    "changed_ledger": false
+  },
+  "reconciliation": {
+    "statements": 200,
+    "lines": 8209,
+    "matcher": {
+      "planted": 552,
+      "caught_and_named": 460,
+      "caught_any_way": 514,
+      "false_alarms": 54
+    },
+    "exact_only": {
+      "planted": 552,
+      "caught_and_named": 235,
+      "caught_any_way": 454,
+      "false_alarms": 141
+    }
+  },
+  "transfers": {
+    "locking": 547,
+    "serializable": 121,
+    "optimistic": 110
+  },
+  "outbox": {
+    "clients": 8,
+    "transfers_per_s": 971,
+    "lag_p95_ms": 119
+  },
+  "sources": {
+    "questions": {
+      "commit": "6378cfaa55",
+      "date": "2026-12-24"
+    },
+    "investigations": {
+      "commit": "6560839957",
+      "date": "2026-12-24"
+    },
+    "investigations_llm": {
+      "commit": "6560839957",
+      "date": "2026-12-24"
+    },
+    "injection": {
+      "commit": "a08bcac469",
+      "date": "2026-12-24"
+    },
+    "reconciliation": {
+      "commit": "4ab1290cd8",
+      "date": "2026-12-25"
+    },
+    "transfers": {
+      "commit": "220d5752d9",
+      "date": "2026-11-29"
+    },
+    "outbox": {
+      "commit": "67ad7dd27d",
+      "date": "2026-12-26"
+    }
+  }
+}

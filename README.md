@@ -4,7 +4,7 @@ A PostgreSQL double-entry ledger service with idempotent transfers and strict ba
 
 All data is synthetic (IBM AML synthetic transactions). No real customer data.
 
-Status: in progress. The ledger, bulk loading, the question and investigation agents and bank reconciliation are done; results and design notes land with each milestone.
+Status: in progress. Everything described here works; the hosted demo and final write-up are next.
 
 ## Ledger core
 
@@ -167,3 +167,44 @@ uv run pytest                          # unit, property and integration (starts 
 HYPOTHESIS_PROFILE=ci uv run pytest    # smaller property runs, as in CI
 uv run python -m ledgerline.ledger.consistency   # full-ledger invariant check
 ```
+
+## Events
+
+Every entry also writes an event to `ledger.outbox_events` in the same transaction, so a crash can't save one without the other.
+
+- `ledgerline.events.relay` sends waiting events to Kafka and marks them sent once the broker confirms. Delivery is at least once.
+- `ledgerline.events.reporter` builds `reporting.daily_activity`. It records each event id in the same transaction as the totals, so a repeat changes nothing.
+- The relay looks for unsent rows, not for ids above the last one: ids are assigned before commit, so a slow transaction can appear behind a newer event.
+
+```sh
+docker compose --profile api --profile events up -d
+```
+
+Volumes created before this need `CREATE ROLE ledger_events LOGIN PASSWORD 'ledger_events' IN ROLE event_worker` after migrating.
+
+## MCP server
+
+The agent's lookups are also available to MCP clients such as Claude Desktop: read-only SQL, account summaries, money tracing and largest payments. It connects as `agent_reader`, goes through the same SQL guard, and calls no LLM itself.
+
+```sh
+claude mcp add ledgerline -- uv run --directory "$PWD" python -m ledgerline.mcp_server
+```
+
+## Website
+
+`web/` is a static Next.js site: ask a question, follow the money from an account, see a reconciled bank statement, and read the measured results.
+
+```sh
+uv run python -m evals.demo --cut   # needs the full dataset loaded; writes a small slice
+uv run python -m evals.demo         # loads it into ledgerline_demo
+cd web && npm ci && NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
+```
+
+Point the API at `ledgerline_demo` and set `LEDGERLINE_WEB_ORIGINS=http://localhost:3000`.
+
+## Running it in public
+
+- `LEDGERLINE_PUBLIC_DEMO=true` allows only the reads and two agent calls listed in `api/access.py`. Anything else, including endpoints added later, gets 403. Finished answers are saved and reused, so a repeated question costs nothing.
+- `LEDGERLINE_API_KEY_SHA256` makes writes and `/metrics` need `Authorization: Bearer <key>`. **Without either setting, anyone who can reach the API can write to the ledger.**
+- `LEDGERLINE_TRUSTED_PROXIES` is how many proxies sit in front. Visitor limits use the address that many steps from the end of `X-Forwarded-For`; anything before it can be faked.
+- `LEDGERLINE_WEB_ORIGINS` lists the sites whose pages may call the API.

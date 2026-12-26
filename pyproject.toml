@@ -78,7 +78,7 @@ addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
 source = ["src/ledgerline", "bench", "evals"]
-omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py", "bench/trace.py", "bench/tracing.py", "evals/run.py", "evals/fixture.py", "evals/patterns.py", "evals/llms.py", "evals/recon_suggest.py"]
+omit = ["bench/run.py", "bench/meta.py", "bench/ingest.py", "bench/queries.py", "bench/trace.py", "bench/tracing.py", "evals/run.py", "evals/fixture.py", "evals/patterns.py", "evals/llms.py", "evals/recon_suggest.py", "bench/outbox.py", "evals/demo.py", "evals/scoreboard.py"]
 branch = true
 
 [tool.coverage.report]

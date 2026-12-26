@@ -28,4 +28,10 @@ data/raw/
 .DS_Store
 .vscode/
 scripts/
-results/
+/results/
+
+web/.next/
+web/out/
+web/next-env.d.ts
+web/*.tsbuildinfo
+AGENTS.md

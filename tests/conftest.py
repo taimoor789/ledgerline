@@ -22,7 +22,7 @@ TABLES = (
     " ledger.idempotency_keys, ledger.audit_log, ledger.agent_runs, ledger.llm_spend,"
     " ledger.question_counts, ledger.cases, ledger.case_notes, ledger.bank_statements,"
     " ledger.bank_statement_lines, ledger.recon_results, ledger.recon_notes,"
-    " ledger.outbox_events, reporting.seen_events, reporting.daily_activity,"
+    " ledger.outbox_events, ledger.saved_answers, reporting.seen_events, reporting.daily_activity,"
     " ingest.files, ingest.aml_transactions, ingest.opening_balances"
 )
 

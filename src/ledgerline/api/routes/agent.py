@@ -4,7 +4,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
-from ledgerline.agent import cases, reconcile
+from ledgerline.agent import cases, reconcile, saved
 from ledgerline.agent.ask import ask, describe_schema, save_run
 from ledgerline.agent.investigate import MAX_RANKED, investigate
 from ledgerline.agent.lookups import Scope, TooSlow
@@ -54,6 +54,9 @@ def _agent(request: Request) -> Any:
 @router.post("/ask")
 async def ask_question(body: Question, request: Request) -> dict[str, Any]:
     agent = _agent(request)
+    reuse, key = request.app.state.reuse_answers, saved.same_question(body.question)
+    if reuse and (before := await saved.find(pool(request), "ask", key)):
+        return before
     who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
     await count_question(pool(request), who, agent.rates)
     if agent.schema is None:
@@ -65,25 +68,37 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
     rows = result.rows
     if result.out_of_usage and rows is None:
         raise RequestError(503, "llm_out_of_usage", OUT_OF_USAGE)
-    return {
+    reply = {
         "run_id": run_id,
         "outcome": result.outcome,
         "answer": result.answer,
         "sql": result.sql,
         "columns": rows.columns if rows else [],
-        "rows": [[to_json(v) for v in r] for r in rows.rows] if rows else [],
+        "rows": [[_exact(to_json(v)) for v in r] for r in rows.rows] if rows else [],
         "row_count": len(rows.rows) if rows else 0,
         "truncated": rows.truncated if rows else False,
         "error": OUT_OF_USAGE if result.out_of_usage else result.error,
     }
+    if reuse and result.outcome != "failed" and not result.llm_failed:
+        await saved.keep(pool(request), "ask", key, reply)
+    return reply
+
+
+def _exact(value: Any) -> Any:
+    """Browsers round integers past 2^53, so send those as text."""
+    return str(value) if isinstance(value, int) and abs(value) >= 2**53 else value
 
 
 @router.post("/investigate")
 async def investigate_account(body: Investigate, request: Request) -> dict[str, Any]:
     agent = _agent(request)
     who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
-    await count_question(pool(request), who, agent.investigate_rates, kind="investigate:")
     until = body.until or datetime.now(UTC)
+    reuse = request.app.state.reuse_answers
+    key = f"{body.account_id} {until.astimezone(UTC).isoformat()} {body.days}"
+    if reuse and (before := await saved.find(pool(request), "investigate", key)):
+        return before
+    await count_question(pool(request), who, agent.investigate_rates, kind="investigate:")
     scope = Scope(start=until - timedelta(days=body.days), until=until)
     try:
         r = await investigate(body.account_id, llm=agent.llm, pool=agent.pool, scope=scope)
@@ -91,23 +106,29 @@ async def investigate_account(body: Investigate, request: Request) -> dict[str, 
         raise RequestError(503, "too_slow", "this account took too long to trace") from e
     if r is None:
         raise AccountNotFound(f"account {body.account_id} not found")
-    saved = await cases.save(pool(request), agent.llm.model, r)
-    names = {f.account_id: f.name for f in r.candidates}
+    case = await cases.save(pool(request), agent.llm.model, r)
+    known = {f.account_id: f for f in r.candidates}
     if r.seed_facts:
-        names[r.seed] = r.seed_facts.name
-    return {
-        **saved,
+        known[r.seed] = r.seed_facts
+    reply = {
+        **case,
         "outcome": r.outcome,
         "suspicious": r.suspicious,
         "ranking": r.ranking[:MAX_RANKED],
         "report": r.report,
         "unsupported_numbers": r.unsupported_numbers,
         "graph": {
-            "nodes": [{"account_id": a, "name": n} for a, n in sorted(names.items())],
+            "nodes": [
+                {"account_id": a, "name": f.name, "currency": f.currency}
+                for a, f in sorted(known.items())
+            ],
             "edges": [{k: to_json(v) for k, v in e.items()} for e in r.edges],
         },
         "error": OUT_OF_USAGE if r.out_of_usage else r.error,
     }
+    if reuse and r.report is not None:
+        await saved.keep(pool(request), "investigate", key, reply)
+    return reply
 
 
 @router.get("/cases/{case_id}")
@@ -130,7 +151,7 @@ async def suggest_matches(statement_id: int, request: Request) -> dict[str, Any]
     if left is None:
         raise RequestError(404, "statement_not_found", f"statement {statement_id} not found")
     s = await reconcile.suggest(left, agent.llm)
-    saved = await reconcile.save(pool(request), agent.llm.model, statement_id, left, s)
+    note = await reconcile.save(pool(request), agent.llm.model, statement_id, left, s)
     if s.out_of_usage:
         raise RequestError(503, "llm_out_of_usage", OUT_OF_USAGE)
-    return {**saved, "outcome": s.outcome, "pairs": s.pairs, "summary": s.summary, "error": s.error}
+    return {**note, "outcome": s.outcome, "pairs": s.pairs, "summary": s.summary, "error": s.error}

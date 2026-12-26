@@ -42,6 +42,7 @@ FORBIDDEN = [
     "UPDATE ledger.recon_notes SET body = '{}'",
     "REFRESH MATERIALIZED VIEW agent.payments",
     "SELECT * FROM ledger.outbox_events",
+    "UPDATE ledger.saved_answers SET body = '{}'",
     "UPDATE ledger.outbox_events SET published_at = now()",
     "DELETE FROM ledger.outbox_events",
     "INSERT INTO reporting.daily_activity VALUES ('2022-09-01', 'USD', 'transfer', 1, 1)",

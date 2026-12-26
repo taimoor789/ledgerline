@@ -71,6 +71,7 @@ def create_app(
 
     app = FastAPI(title="Ledgerline", lifespan=lifespan)
     app.state.agent = agent_tools
+    app.state.reuse_answers = bool(config and config.public_demo)
     app.state.trusted_proxies = config.trusted_proxies if config else 0
     if pool is not None:
         app.state.pool = pool
