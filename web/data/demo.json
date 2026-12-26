@@ -1,0 +1,69 @@
+{
+  "until": "2022-09-11T00:00:00+00:00",
+  "days": 10,
+  "payments": 112729,
+  "accounts": [
+    {
+      "account_id": 43847,
+      "name": "0111904:80E93C8D0:JPY",
+      "labelled": "laundering"
+    },
+    {
+      "account_id": 14958,
+      "name": "00220:80AE6EAD0:USD",
+      "labelled": "laundering"
+    },
+    {
+      "account_id": 101679,
+      "name": "022828:801928280:USD",
+      "labelled": "laundering"
+    },
+    {
+      "account_id": 84224,
+      "name": "020:80017C540:EUR",
+      "labelled": "laundering"
+    },
+    {
+      "account_id": 8336,
+      "name": "0015:80A2DE560:USD",
+      "labelled": "laundering"
+    },
+    {
+      "account_id": 27354,
+      "name": "00410:800240B70:EUR",
+      "labelled": "laundering"
+    },
+    {
+      "account_id": 122563,
+      "name": "0354979:814198250:USD",
+      "labelled": "innocent"
+    },
+    {
+      "account_id": 119132,
+      "name": "0312614:805CB0500:INR",
+      "labelled": "innocent"
+    },
+    {
+      "account_id": 40269,
+      "name": "009665:803AAAE30:JPY",
+      "labelled": "innocent"
+    }
+  ],
+  "statements": [
+    {
+      "statement_id": 1,
+      "account_id": 4639,
+      "planted_errors": 6
+    },
+    {
+      "statement_id": 2,
+      "account_id": 19797,
+      "planted_errors": 3
+    },
+    {
+      "statement_id": 3,
+      "account_id": 100717,
+      "planted_errors": 8
+    }
+  ]
+}
