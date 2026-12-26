@@ -10,6 +10,8 @@ async def reset_and_seed(conn: asyncpg.Connection, accounts: int, balance: int) 
     tables = ", ".join(f"ledger.{t.strip()}" for t in TABLES.split(","))
     async with conn.transaction():
         await conn.execute(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
+        # Event ids keep counting up: the reporter would skip a reused one as a repeat.
+        await conn.execute("TRUNCATE ledger.outbox_events CONTINUE IDENTITY")
         await conn.execute(
             """
             INSERT INTO ledger.accounts (external_ref, type, currency, allow_negative)

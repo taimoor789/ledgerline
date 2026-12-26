@@ -7,10 +7,12 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "aiokafka>=0.15.0",
     "alembic>=1.20.1",
     "anthropic>=2.25.0",
     "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
+    "mcp>=2.4.1",
     "opentelemetry-exporter-otlp-proto-http>=1.46.2",
     "opentelemetry-instrumentation-asyncpg>=0.67b2",
     "opentelemetry-instrumentation-fastapi>=0.67b2",
@@ -63,7 +65,7 @@ python_version = "3.12"
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*"]
+module = ["testcontainers.*", "aiokafka.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

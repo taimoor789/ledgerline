@@ -10,6 +10,7 @@ from ledgerline.agent.investigate import MAX_RANKED, investigate
 from ledgerline.agent.lookups import Scope, TooSlow
 from ledgerline.agent.ratelimit import count_question, visitor
 from ledgerline.agent.runner import to_json
+from ledgerline.api.access import client_ip
 from ledgerline.api.deps import pool
 from ledgerline.api.schemas import Id
 from ledgerline.ledger.errors import AccountNotFound, RequestError
@@ -53,7 +54,7 @@ def _agent(request: Request) -> Any:
 @router.post("/ask")
 async def ask_question(body: Question, request: Request) -> dict[str, Any]:
     agent = _agent(request)
-    who = visitor(request.client.host if request.client else None)
+    who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
     await count_question(pool(request), who, agent.rates)
     if agent.schema is None:
         agent.schema = await describe_schema(agent.pool)
@@ -80,7 +81,7 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
 @router.post("/investigate")
 async def investigate_account(body: Investigate, request: Request) -> dict[str, Any]:
     agent = _agent(request)
-    who = visitor(request.client.host if request.client else None)
+    who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
     await count_question(pool(request), who, agent.investigate_rates, kind="investigate:")
     until = body.until or datetime.now(UTC)
     scope = Scope(start=until - timedelta(days=body.days), until=until)
@@ -122,7 +123,7 @@ async def decide_note(note_id: int, body: Decision, request: Request) -> dict[st
 @router.post("/reconciliations/{statement_id}/suggest")
 async def suggest_matches(statement_id: int, request: Request) -> dict[str, Any]:
     agent = _agent(request)
-    who = visitor(request.client.host if request.client else None)
+    who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
     await count_question(pool(request), who, agent.investigate_rates, kind="reconcile:")
     async with pool(request).acquire() as conn:
         left = await reconcile.leftovers(conn, statement_id)

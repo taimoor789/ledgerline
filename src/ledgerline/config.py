@@ -26,3 +26,11 @@ class Settings(BaseSettings):
     # Agent requests are always traced; this is for everything else.
     trace_sample_percent: int = Field(default=10, ge=0, le=100)
     sentry_dsn: str | None = None
+    # Public site: only the calls listed in api/access.py work.
+    public_demo: bool = False
+    # SHA-256 of the key that writes need. Unset: anyone who can reach the API can write.
+    api_key_sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+    # Proxies in front of the API that add to X-Forwarded-For. 0: ignore that header.
+    trusted_proxies: int = Field(default=0, ge=0, le=5)
+    # Websites whose pages may call the API, separated by commas.
+    web_origins: str = ""

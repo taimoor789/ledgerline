@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 import asyncpg
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
@@ -13,6 +14,7 @@ from ledgerline.agent.claude import ClaudeLLM
 from ledgerline.agent.llm import LLM, TracedLLM
 from ledgerline.agent.ratelimit import Rates
 from ledgerline.agent.runner import Limits
+from ledgerline.api.access import AccessMiddleware
 from ledgerline.api.routes import accounts, agent, entries, reconciliations, transfers
 from ledgerline.config import Settings
 from ledgerline.db import create_pool
@@ -40,12 +42,16 @@ def create_app(
 ) -> FastAPI:
     """App factory. Pass `pool` to share one across tests; otherwise the lifespan owns it."""
 
+    # Without a shared pool the environment decides, and a missing setting stops the start.
+    config = settings or (Settings() if pool is None else None)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if pool is not None:
             yield
             return
-        s = settings or Settings()
+        s = config
+        assert s is not None
         telemetry.setup(
             otlp_endpoint=s.otlp_endpoint,
             sample_percent=s.trace_sample_percent,
@@ -65,6 +71,7 @@ def create_app(
 
     app = FastAPI(title="Ledgerline", lifespan=lifespan)
     app.state.agent = agent_tools
+    app.state.trusted_proxies = config.trusted_proxies if config else 0
     if pool is not None:
         app.state.pool = pool
         app.state.client_id = settings.client_id if settings else "default"
@@ -94,6 +101,18 @@ def create_app(
         body, kind = telemetry.metrics()
         return Response(body, media_type=kind)
 
+    if config:
+        app.add_middleware(
+            AccessMiddleware, public_demo=config.public_demo, api_key_sha256=config.api_key_sha256
+        )
+        if origins := [o.strip() for o in config.web_origins.split(",") if o.strip()]:
+            app.add_middleware(
+                CORSMiddleware,
+                allow_origins=origins,
+                allow_methods=["GET", "POST"],
+                allow_headers=["content-type"],
+                expose_headers=["Retry-After", "X-Trace-ID"],
+            )
     app.add_middleware(telemetry.RequestMiddleware)
     FastAPIInstrumentor.instrument_app(
         app, excluded_urls="/metrics,/health", exclude_spans=["receive", "send"]
