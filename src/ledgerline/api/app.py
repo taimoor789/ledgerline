@@ -15,7 +15,7 @@ from ledgerline.agent.llm import LLM, TracedLLM
 from ledgerline.agent.ratelimit import Rates
 from ledgerline.agent.runner import Limits
 from ledgerline.api.access import AccessMiddleware
-from ledgerline.api.routes import accounts, agent, entries, reconciliations, transfers
+from ledgerline.api.routes import accounts, agent, bank, entries, reconciliations, transfers
 from ledgerline.config import Settings
 from ledgerline.db import create_pool
 from ledgerline.ledger.concurrency import Policy
@@ -39,6 +39,7 @@ def create_app(
     settings: Settings | None = None,
     pool: asyncpg.Pool | None = None,
     agent_tools: Agent | None = None,
+    practice: asyncpg.Pool | None = None,
 ) -> FastAPI:
     """App factory. Pass `pool` to share one across tests; otherwise the lifespan owns it."""
 
@@ -60,6 +61,8 @@ def create_app(
         app.state.client_id = s.client_id
         app.state.policy = _policy(s)
         app.state.pool = await create_pool(s.database_url, s.pool_min_size, s.pool_max_size)
+        if s.practice_database_url:
+            app.state.practice = await create_pool(s.practice_database_url, 0, 5)
         try:
             if app.state.agent is None:
                 app.state.agent = await _agent(s, app.state.pool)
@@ -67,10 +70,16 @@ def create_app(
         finally:
             if agent_tools is None and app.state.agent is not None:
                 await app.state.agent.pool.close()
+            if app.state.practice is not None and practice is None:
+                await app.state.practice.close()
             await app.state.pool.close()
 
     app = FastAPI(title="Ledgerline", lifespan=lifespan)
     app.state.agent = agent_tools
+    app.state.practice = practice
+    app.state.practice_max_mb = config.practice_max_mb if config else 300
+    app.state.practice_full = False
+    app.state.practice_checked = float("-inf")
     app.state.reuse_answers = bool(config and config.public_demo)
     app.state.trusted_proxies = config.trusted_proxies if config else 0
     if pool is not None:
@@ -91,6 +100,7 @@ def create_app(
     app.include_router(entries.router)
     app.include_router(agent.router)
     app.include_router(reconciliations.router)
+    app.include_router(bank.router)
 
     @app.get("/health", include_in_schema=False)
     async def _health() -> dict[str, str]:
@@ -111,7 +121,7 @@ def create_app(
                 CORSMiddleware,
                 allow_origins=origins,
                 allow_methods=["GET", "POST"],
-                allow_headers=["content-type"],
+                allow_headers=["content-type", "idempotency-key", "x-visitor"],
                 expose_headers=["Retry-After", "X-Trace-ID"],
             )
     app.add_middleware(telemetry.RequestMiddleware)

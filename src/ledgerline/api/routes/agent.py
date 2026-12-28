@@ -13,6 +13,7 @@ from ledgerline.agent.runner import to_json
 from ledgerline.api.access import client_ip
 from ledgerline.api.deps import pool
 from ledgerline.api.schemas import Id
+from ledgerline.bank import names
 from ledgerline.ledger.errors import AccountNotFound, RequestError
 
 OUT_OF_USAGE = "This site is out of LLM usage for now. Please try again later."
@@ -61,8 +62,9 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
     await count_question(pool(request), who, agent.rates)
     if agent.schema is None:
         agent.schema = await describe_schema(agent.pool)
+    question = await names.to_numbers(pool(request), body.question)
     result = await ask(
-        body.question, llm=agent.llm, pool=agent.pool, limits=agent.limits, schema=agent.schema
+        question, llm=agent.llm, pool=agent.pool, limits=agent.limits, schema=agent.schema
     )
     run_id = await save_run(pool(request), agent.llm.model, result)
     rows = result.rows
@@ -79,6 +81,7 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
         "truncated": rows.truncated if rows else False,
         "error": OUT_OF_USAGE if result.out_of_usage else result.error,
     }
+    reply = await names.in_reply(pool(request), reply)
     if reuse and result.outcome != "failed" and not result.llm_failed:
         await saved.keep(pool(request), "ask", key, reply)
     return reply
@@ -110,6 +113,7 @@ async def investigate_account(body: Investigate, request: Request) -> dict[str, 
     known = {f.account_id: f for f in r.candidates}
     if r.seed_facts:
         known[r.seed] = r.seed_facts
+    holders = await names.of_accounts(pool(request), known)
     reply = {
         **case,
         "outcome": r.outcome,
@@ -119,7 +123,12 @@ async def investigate_account(body: Investigate, request: Request) -> dict[str, 
         "unsupported_numbers": r.unsupported_numbers,
         "graph": {
             "nodes": [
-                {"account_id": a, "name": f.name, "currency": f.currency}
+                {
+                    "account_id": a,
+                    "name": f.name,
+                    "currency": f.currency,
+                    "holder": holders.get(a),
+                }
                 for a, f in sorted(known.items())
             ],
             "edges": [{k: to_json(v) for k, v in e.items()} for e in r.edges],

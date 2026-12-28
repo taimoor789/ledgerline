@@ -32,5 +32,9 @@ class Settings(BaseSettings):
     api_key_sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
     # Proxies in front of the API that add to X-Forwarded-For. 0: ignore that header.
     trusted_proxies: int = Field(default=0, ge=0, le=5)
+    # Visitors' practice accounts, in a database of their own. Unset: no demo bank.
+    practice_database_url: str | None = None
+    # Nothing new is saved there once it reaches this size.
+    practice_max_mb: int = 300
     # Websites whose pages may call the API, separated by commas.
     web_origins: str = ""

@@ -1,4 +1,4 @@
-"""The public site can only read, and a visitor can't pick their own address."""
+"""The public site can't touch the main ledger, and a visitor can't pick their own address."""
 
 from collections.abc import Iterator
 from hashlib import sha256
@@ -22,6 +22,15 @@ ALLOWED = {
     ("GET", "/agent/cases/{case_id}"),
     ("POST", "/agent/ask"),
     ("POST", "/agent/investigate"),
+    ("GET", "/bank"),
+    ("GET", "/bank/customers/{customer_id}/payments"),
+    ("POST", "/bank/visitors"),
+    ("POST", "/bank/customers"),
+    ("POST", "/bank/customers/{customer_id}/savings"),
+    ("POST", "/bank/customers/{customer_id}/remove"),
+    ("POST", "/bank/customers/{customer_id}/restore"),
+    ("POST", "/bank/payments"),
+    ("POST", "/bank/decisions"),
     ("GET", "/health"),
 }
 

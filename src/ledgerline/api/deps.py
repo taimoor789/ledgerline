@@ -28,7 +28,14 @@ def strategy(request: Request) -> Strategy:
 
 
 async def idempotent_write(
-    request: Request, key: str | None, payload: BaseModel, work: Work, status: int = 201
+    request: Request,
+    key: str | None,
+    payload: BaseModel,
+    work: Work,
+    status: int = 201,
+    *,
+    on: asyncpg.Pool | None = None,
+    client_id: str | None = None,
 ) -> JSONResponse:
     valid_key = idempotency.validate_key(key)
     req_hash = idempotency.request_hash(
@@ -41,8 +48,8 @@ async def idempotent_write(
         return status, body, entry_id if isinstance(entry_id, int) else None
 
     outcome = await idempotency.execute(
-        pool(request),
-        client_id=request.app.state.client_id,
+        on or pool(request),
+        client_id=client_id or request.app.state.client_id,
         key=valid_key,
         req_hash=req_hash,
         handler=handler,

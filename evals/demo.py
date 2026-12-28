@@ -2,6 +2,7 @@
 
   uv run python -m evals.demo --cut     # write data/raw/demo.csv from the full local database
   uv run python -m evals.demo           # load that file into a new database
+  uv run python -m evals.demo --practice   # an empty database for visitors' practice banks
 
 The slice has every payment of each example account, of whoever it dealt with, and of whoever they
 dealt with, plus 1 in 50 of the rest. Examples come from the dev split, never the test one. Ids
@@ -20,8 +21,10 @@ import asyncpg
 from bench.ingest import ROOT, migrate, recreate, url
 from evals import recon
 from evals.rings import START, UNTIL
+from ledgerline.agent import rules
 from ledgerline.agent.investigate import investigate
 from ledgerline.agent.lookups import Scope
+from ledgerline.bank import names
 from ledgerline.db import create_pool
 from ledgerline.ingest.aml import ingest
 from ledgerline.recon.statements import reconcile
@@ -107,6 +110,46 @@ async def cut(source: str) -> None:
     print(f"kept {len(keep)} payments around the examples; {written} in all")
 
 
+async def name_accounts(conn: asyncpg.Connection) -> None:
+    rows = await conn.fetch("SELECT DISTINCT account_number FROM agent.accounts")
+    made = names.generate(r["account_number"] for r in rows)
+    await conn.copy_records_to_table("holders", schema_name="bank", records=made.items())
+
+
+async def review_list(database: str) -> list[dict[str, Any]]:
+    """The examples the rules flag, and why, for the site's review list."""
+    pool = await create_pool(url(database), 1, 2)
+    try:
+        ids = await account_ids(pool, [c["account"] for c in examples()])
+        found = []
+        for account in ids.values():
+            r = await investigate(account, llm=None, pool=pool, scope=Scope(START, UNTIL))
+            assert r is not None
+            assert r.seed_facts is not None
+            if not r.suspicious:
+                continue
+            me = r.seed_facts
+            hubs = [f for f in r.candidates if f.direct and rules.hub(f)]
+            hub = me if rules.hub(me) else max(hubs, key=lambda f: max(f.payers, f.payees))
+            held = await names.of_accounts(pool, [account, hub.account_id])
+            found.append(
+                {
+                    "account_id": account,
+                    "holder": held[account],
+                    "currency": me.currency,
+                    "received": me.received_minor,
+                    "sent": me.sent_minor,
+                    # The rule looks at the busier side of the account it's about.
+                    "hub": held[hub.account_id],
+                    "paid_by": hub.payers if hub.payers >= hub.payees else None,
+                    "paid": hub.payees if hub.payees > hub.payers else None,
+                }
+            )
+        return sorted(found, key=lambda f: f["account_id"])
+    finally:
+        await pool.close()
+
+
 async def load(database: str) -> list[dict[str, Any]]:
     """Fill a migrated database. Returns the example statements."""
     pool = await create_pool(url(database), 1, 1)
@@ -134,6 +177,7 @@ async def load(database: str) -> list[dict[str, Any]]:
                         "planted_errors": len(s.errors),
                     }
                 )
+            await name_accounts(conn)
             await conn.execute("ANALYZE")
             return made
     finally:
@@ -169,10 +213,16 @@ async def main() -> int:
     p.add_argument("--cut", action="store_true")
     p.add_argument("--source", default="ledgerline_aml")
     p.add_argument("--database", default="ledgerline_demo")
+    p.add_argument("--practice", action="store_true", help="make a practice database and stop")
     p.add_argument("--existing", action="store_true", help="fill an empty hosted database as it is")
     args = p.parse_args()
     if args.cut:
         await cut(args.source)
+        return 0
+    if args.practice:
+        name = "ledgerline_practice"
+        await recreate(name)
+        await asyncio.to_thread(migrate, name)
         return 0
     if not args.existing:
         await recreate(args.database)
@@ -180,20 +230,19 @@ async def main() -> int:
     statements = await load(args.database)
     conn = await asyncpg.connect(url(args.database))
     try:
-        ids = await account_ids(conn, [c["account"] for c in examples()])
         size = await conn.fetchval("SELECT pg_size_pretty(pg_database_size(current_database()))")
         payments = await conn.fetchval("SELECT count(*) FROM agent.payments")
+        held = await names.of_accounts(conn, [s["account_id"] for s in statements])
     finally:
         await conn.close()
     found = {
         "until": UNTIL.isoformat(),
         "days": (UNTIL - START).days,
         "payments": payments,
-        "accounts": [
-            {"account_id": ids[c["account"]], "name": c["account"], "labelled": c["kind"]}
-            for c in examples()
+        "cases": await review_list(args.database),
+        "statements": [
+            {"statement_id": s["statement_id"], "holder": held[s["account_id"]]} for s in statements
         ],
-        "statements": statements,
     }
     print(f"{payments} payments, {size}")
     if args.existing:
