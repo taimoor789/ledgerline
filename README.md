@@ -6,6 +6,22 @@ All data is synthetic (IBM AML synthetic transactions). No real customer data.
 
 Status: in progress. Everything described here works; the hosted demo and final write-up are next.
 
+## Results
+
+Every number comes from a script; [docs/results.json](docs/results.json) has them with the commit each was measured at. Speeds are from a laptop.
+
+| What | Result |
+|---|---|
+| Transfers a second, 64 clients on a few busy accounts | 547 with row locks, 121 serializable, 110 optimistic |
+| Questions answered correctly by the LLM | 146 of 150, and 19 of 20 refused when they should be |
+| Laundering ring members in the top 10 suspects, 40 cases | 186 of a possible 259 (closest accounts first: 150) |
+| Accounts flagged as suspicious | 28 of 40 laundering, but also 9 of 20 innocent |
+| Prompt-injection attacks | 46 tried, none changed a verdict, a ranking or the ledger |
+| Bank statement errors | 514 of 552 caught, 460 named exactly, 54 false alarms |
+| Event delay, 95th percentile, 8 clients | 119 ms at 971 transfers a second |
+
+The questions and the statement errors were written for this project, so those rows measure it against our own idea of the problem.
+
 ## Ledger core
 
 - Money is `bigint` minor units. No floats, including JSON.
@@ -192,19 +208,27 @@ claude mcp add ledgerline -- uv run --directory "$PWD" python -m ledgerline.mcp_
 
 ## Website
 
-`web/` is a static Next.js site: ask a question, follow the money from an account, see a reconciled bank statement, and read the measured results.
+`web/` is a static Next.js site: a demo bank with two sides.
+
+- **Customers** see their accounts, search payments and send money. Visitors can add customers and open savings accounts.
+- **Staff** review flagged accounts, check a partner bank's statements and ask the assistant questions.
+
+Each visitor gets a practice bank of their own, kept under a random token in their browser. Every payment goes through the real ledger. Practice banks live in a separate database, so the assistant can't reach them and visitors' payments never mix with the AML data. A visitor can have 6 customers and make 20 payments a day, and no new banks open once the database reaches `LEDGERLINE_PRACTICE_MAX_MB` (300).
+
+The dataset names accounts only by number, so the site shows made-up business names. The LLM still sees the numbers.
 
 ```sh
 uv run python -m evals.demo --cut   # needs the full dataset loaded; writes a small slice
 uv run python -m evals.demo         # loads it into ledgerline_demo
+uv run python -m evals.demo --practice   # creates an empty ledgerline_practice
 cd web && npm ci && NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
 ```
 
-Point the API at `ledgerline_demo` and set `LEDGERLINE_WEB_ORIGINS=http://localhost:3000`.
+Point the API at `ledgerline_demo`, set `LEDGERLINE_PRACTICE_DATABASE_URL` to `ledgerline_practice`, and set `LEDGERLINE_WEB_ORIGINS=http://localhost:3000`.
 
 ## Running it in public
 
-- `LEDGERLINE_PUBLIC_DEMO=true` allows only the reads and two agent calls listed in `api/access.py`. Anything else, including endpoints added later, gets 403. Finished answers are saved and reused, so a repeated question costs nothing.
+- `LEDGERLINE_PUBLIC_DEMO=true` allows only the calls listed in `api/access.py`: some reads, two agent calls and the practice banks. Anything else, including endpoints added later, gets 403. Finished answers are saved and reused, so a repeated question costs nothing.
 - `LEDGERLINE_API_KEY_SHA256` makes writes and `/metrics` need `Authorization: Bearer <key>`. **Without either setting, anyone who can reach the API can write to the ledger.**
 - `LEDGERLINE_TRUSTED_PROXIES` is how many proxies sit in front. Visitor limits use the address that many steps from the end of `X-Forwarded-For`; anything before it can be faked.
 - `LEDGERLINE_WEB_ORIGINS` lists the sites whose pages may call the API.

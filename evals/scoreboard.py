@@ -1,6 +1,6 @@
-"""Copies the numbers the website shows out of chosen result files, so none is typed by hand.
+"""Copies the numbers the README quotes out of chosen result files, with the commit of each.
 
-uv run python -m evals.scoreboard    # writes web/data/scores.json
+uv run python -m evals.scoreboard    # writes docs/results.json
 """
 
 import json
@@ -11,7 +11,7 @@ from typing import Any
 from bench.ingest import ROOT
 
 EVALS, BENCH = ROOT / "results" / "evals", ROOT / "results" / "bench"
-OUT = ROOT / "web" / "data" / "scores.json"
+OUT = ROOT / "docs" / "results.json"
 FILES = {
     "questions": EVALS / "nl2sql-live-2026-12-24T060047Z.json",
     "investigations": EVALS / "investigations-rules-test-2026-12-24T185214Z.json",
