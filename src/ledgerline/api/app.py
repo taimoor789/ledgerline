@@ -32,7 +32,7 @@ class Agent:
     schema: str | None = None
     rates: Rates = field(default_factory=Rates)
     # An investigation costs several times what a question does.
-    investigate_rates: Rates = field(default_factory=lambda: Rates(2, 10, 5))
+    investigate_rates: Rates = field(default_factory=lambda: Rates(5, 10, 10))
 
 
 def create_app(

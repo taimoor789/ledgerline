@@ -25,7 +25,7 @@ from ledgerline.agent import rules
 from ledgerline.agent.investigate import investigate
 from ledgerline.agent.lookups import Scope
 from ledgerline.bank import names
-from ledgerline.db import create_pool
+from ledgerline.db import Conn, create_pool
 from ledgerline.ingest.aml import ingest
 from ledgerline.recon.statements import reconcile
 
@@ -110,7 +110,7 @@ async def cut(source: str) -> None:
     print(f"kept {len(keep)} payments around the examples; {written} in all")
 
 
-async def name_accounts(conn: asyncpg.Connection) -> None:
+async def name_accounts(conn: Conn) -> None:
     rows = await conn.fetch("SELECT DISTINCT account_number FROM agent.accounts")
     made = names.generate(r["account_number"] for r in rows)
     await conn.copy_records_to_table("holders", schema_name="bank", records=made.items())

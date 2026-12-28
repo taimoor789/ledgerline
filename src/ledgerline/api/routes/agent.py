@@ -113,7 +113,8 @@ async def investigate_account(body: Investigate, request: Request) -> dict[str, 
     known = {f.account_id: f for f in r.candidates}
     if r.seed_facts:
         known[r.seed] = r.seed_facts
-    holders = await names.of_accounts(pool(request), known)
+    ends = {e[side] for e in r.edges for side in ("from_account_id", "to_account_id")}
+    holders = await names.of_accounts(pool(request), known.keys() | ends)
     reply = {
         **case,
         "outcome": r.outcome,
@@ -121,13 +122,13 @@ async def investigate_account(body: Investigate, request: Request) -> dict[str, 
         "ranking": r.ranking[:MAX_RANKED],
         "report": r.report,
         "unsupported_numbers": r.unsupported_numbers,
+        "holders": {str(a): name for a, name in sorted(holders.items())},
         "graph": {
             "nodes": [
                 {
                     "account_id": a,
                     "name": f.name,
                     "currency": f.currency,
-                    "holder": holders.get(a),
                 }
                 for a, f in sorted(known.items())
             ],

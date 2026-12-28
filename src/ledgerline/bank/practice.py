@@ -12,7 +12,7 @@ from typing import Any, Literal
 import asyncpg
 
 from ledgerline.db import Conn
-from ledgerline.ledger import service
+from ledgerline.ledger import audit, service
 from ledgerline.ledger.concurrency import Strategy
 from ledgerline.ledger.errors import AccountNotFound, LedgerError, RequestError
 from ledgerline.ledger.queries import LATEST, MAX_ID, decode_cursor, encode_cursor
@@ -261,6 +261,8 @@ async def set_removed(conn: Conn, visitor: int, customer: int, *, removed: bool)
     )
     if done != "UPDATE 1":
         raise CustomerNotFound("customer not found")
+    action = "remove_customer" if removed else "restore_customer"
+    await audit.record(conn, f"visitor:{visitor}", action, f"customer:{customer}", {})
 
 
 async def add_savings(conn: Conn, visitor: int, customer: int) -> dict[str, Any]:
@@ -350,6 +352,8 @@ async def decide(pool: asyncpg.Pool, visitor: int, account_id: int, decision: De
         )
         if made > MAX_DECISIONS:
             raise LimitReached("You've made as many decisions as this demo allows.")
+        payload = {"decision": decision}
+        await audit.record(conn, f"visitor:{visitor}", "decide", f"account:{account_id}", payload)
 
 
 def last_four(account_id: int) -> str:

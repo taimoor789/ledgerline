@@ -104,7 +104,7 @@ async def in_reply(pool: asyncpg.Pool, reply: dict[str, Any]) -> dict[str, Any]:
     def named(text: str) -> str:
         text = _NUMBER.sub(lambda m: by_number.get(m[0], m[0]), text)
         # Not part of an amount or a longer number.
-        return re.sub(r"(?<![\d.,])\d{3,}(?!\d|[.,]\d)", lambda m: by_id.get(int(m[0]), m[0]), text)
+        return re.sub(r"(?<![\d.,])\d{4,}(?!\d|[.,]\d)", lambda m: by_id.get(int(m[0]), m[0]), text)
 
     def cell(column: int, value: Any) -> Any:
         if column in ids_in:
