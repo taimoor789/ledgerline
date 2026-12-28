@@ -49,3 +49,48 @@ export function layout(start: number, edges: Edge[]): { nodes: Node[]; links: Li
   );
   return { nodes, links: [...links.values()] };
 }
+
+export type Shown = { id: number; column: number; row: number; stands: number[] };
+
+// The part worth drawing: up to two steps each way, the most connected accounts in each column, and
+// one box for the rest of that column. A box with several accounts has a negative id.
+export function overview(
+  start: number,
+  edges: Edge[],
+  ranking: number[],
+  most = 5,
+): { nodes: Shown[]; links: Link[] } {
+  const all = layout(start, edges);
+  const near = all.nodes.filter((n) => Math.abs(n.column) <= 2);
+  const rank = (id: number) => (ranking.includes(id) ? ranking.indexOf(id) : Infinity);
+  const busy = (id: number) =>
+    all.links.reduce((n, l) => n + (l.from === id || l.to === id ? l.payments : 0), 0);
+  const drawnAs = new Map<number, number>();
+  const nodes: Shown[] = [];
+  for (const column of [-2, -1, 0, 1, 2]) {
+    const ids = near
+      .filter((n) => n.column === column)
+      .map((n) => n.id)
+      .sort((a, b) => rank(a) - rank(b) || busy(b) - busy(a) || a - b);
+    const own = ids.length <= most ? ids : ids.slice(0, most - 1);
+    const rest = ids.slice(own.length);
+    own.forEach((id, row) => nodes.push({ id, column, row, stands: [id] }));
+    if (rest.length) nodes.push({ id: -10 - column, column, row: own.length, stands: rest });
+  }
+  for (const n of nodes) for (const id of n.stands) drawnAs.set(id, n.id);
+  const columnOf = new Map(nodes.map((n) => [n.id, n.column]));
+  const links = new Map<string, Link>();
+  for (const l of all.links) {
+    const from = drawnAs.get(l.from);
+    const to = drawnAs.get(l.to);
+    if (from === undefined || to === undefined) continue;
+    // Only steps to the next column on: the rest would cross the whole picture.
+    if (columnOf.get(to)! - columnOf.get(from)! !== 1) continue;
+    const key = `${from}>${to}`;
+    const link = links.get(key) ?? { from, to, payments: 0, totals: {} };
+    link.payments += l.payments;
+    for (const [c, minor] of Object.entries(l.totals)) link.totals[c] = (link.totals[c] ?? 0) + minor;
+    links.set(key, link);
+  }
+  return { nodes, links: [...links.values()] };
+}
