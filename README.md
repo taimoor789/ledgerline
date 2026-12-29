@@ -4,7 +4,9 @@ A PostgreSQL double-entry ledger service with idempotent transfers and strict ba
 
 All data is synthetic (IBM AML synthetic transactions). No real customer data.
 
-Status: in progress. Everything described here works; the hosted demo and final write-up are next.
+**Live demo: [ledgerline.taimoorkiani.com](https://ledgerline.taimoorkiani.com)**. It's on free hosting, so the first visit can take about a minute to wake up.
+
+Status: in progress. Everything described here works; the final write-up is next.
 
 ## Results
 

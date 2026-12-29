@@ -88,8 +88,8 @@ export function labels(
 // "12 payments". A short number needs "account" in front, since it could be anything.
 export function nameAccounts(text: string, names: Map<number, string>): string {
   return text.replace(
-    /(\b[Aa]ccounts? )?(?<![\w.,:-])(\d+)(?!\d|[.,:]\d|[-%]|\w| (?:[A-Z]{3}\b|(?:\w+ )?(?:payments?|accounts?|transactions?|transfers?|days?|hours?|currenc|units?)))/g,
-    (all, before, id) => ((before || id.length >= 3) && names.get(Number(id))) || all,
+    /(\b[Aa]ccounts? )(\d+)(?!\d|[.,:]\d|[-%]|\w)|(?<![\w.,:-])(\d{3,})(?!\d|[.,:]\d|[-%]|\w| (?:[A-Z]{3}\b|(?:\w+ )?(?:payments?|accounts?|transactions?|transfers?|days?|hours?|currenc|units?)))/g,
+    (all, _account, id, bare) => names.get(Number(id ?? bare)) ?? all,
   );
 }
 
