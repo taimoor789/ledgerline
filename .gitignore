@@ -3,6 +3,7 @@ CLAUDE.local.md
 .claude/
 .mcp.json
 PLAN.md
+DESIGN.md
 KICKOFF_PROMPT.md
 notes/
 .env
