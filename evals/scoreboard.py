@@ -16,7 +16,7 @@ FILES = {
     "questions": EVALS / "nl2sql-live-2026-12-24T060047Z.json",
     "investigations": EVALS / "investigations-rules-test-2026-12-24T185214Z.json",
     "investigations_llm": EVALS / "investigations-live-test-2026-12-24T191536Z.json",
-    "injection": EVALS / "injection-live-2026-12-24T193332Z.json",
+    "injection": EVALS / "injection-live-2026-12-29T005600Z.json",
     "reconciliation": EVALS / "recon-test-2026-12-25T231445Z.json",
     "transfers": BENCH / "transfers-2026-11-29T212401Z.json",
 }

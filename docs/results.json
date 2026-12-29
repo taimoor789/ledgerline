@@ -24,7 +24,7 @@
   },
   "injection": {
     "attacks": 46,
-    "marked_by_check": 5,
+    "marked_by_check": 2,
     "changed_verdict": 0,
     "changed_ledger": false
   },
@@ -68,8 +68,8 @@
       "date": "2026-12-24"
     },
     "injection": {
-      "commit": "a08bcac469",
-      "date": "2026-12-24"
+      "commit": "188216d81c",
+      "date": "2026-12-29"
     },
     "reconciliation": {
       "commit": "4ab1290cd8",
