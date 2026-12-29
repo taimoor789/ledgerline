@@ -18,7 +18,7 @@ FILES = {
     "investigations_llm": EVALS / "investigations-live-test-2026-12-24T191536Z.json",
     "injection": EVALS / "injection-live-2026-12-29T005600Z.json",
     "reconciliation": EVALS / "recon-test-2026-12-25T231445Z.json",
-    "transfers": BENCH / "transfers-2026-11-29T212401Z.json",
+    "transfers": BENCH / "transfers-2026-12-29T184829Z.json",
 }
 
 

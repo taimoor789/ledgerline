@@ -19,7 +19,7 @@ All money, names and transactions are synthetic. The staff side uses IBM's anti-
 
 | | |
 |---|---|
-| Transfers per second, 64 clients on a few busy accounts | 547 with row locks, 121 serializable, 110 optimistic |
+| Transfers per second, 64 clients on a few busy accounts | 439 with row locks, 157 optimistic, 91 serializable |
 | Assistant questions answered correctly | 146 of 150 |
 | Accounts flagged | 28 of 40 laundering, but also 9 of 20 innocent |
 | Prompt-injection attacks that changed a verdict or the ledger | 0 of 46 |
