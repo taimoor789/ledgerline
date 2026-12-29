@@ -48,7 +48,7 @@ export default function Page() {
           <li>
             <h3>Ask the assistant</h3>
             <p>
-              Ask the <Link href="/staff/assistant/">AI assistant</Link> about any account or payment, in
+              Ask the <Link href="/staff/assistant/">AI assistant</Link> about a business account or payment, in
               plain English.
             </p>
           </li>

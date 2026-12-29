@@ -26,9 +26,10 @@ export function Assistant() {
   };
   return (
     <div style={{ maxWidth: "46rem" }}>
-      <Title>Ask about any account or payment</Title>
+      <Title>Ask about business accounts and payments</Title>
       <p className="soft" style={{ margin: ".35rem 0 1.25rem" }}>
-        The assistant looks through payments from 1 to 10 September 2022. It can&apos;t change anything.
+        Covers business accounts, their balances, and payments from 1 to 10 September 2022. Savings accounts and
+        personal customers like Maya aren&apos;t included.
       </p>
       <form
         className="ask"
@@ -74,7 +75,15 @@ export function Assistant() {
 function Reply({ data }: { data: Answer }) {
   if (data.outcome === "failed") return <p>I couldn&apos;t find an answer. Try asking it another way.</p>;
   if (data.outcome === "refused") {
-    return <p className="answer">I can&apos;t help with that. I can only look up accounts, balances and payments.</p>;
+    return (
+      <>
+        <p className="answer">I don&apos;t have that information.</p>
+        <p className="soft">
+          I only know business accounts: their balances, and who they paid from 1 to 10 September 2022. I don&apos;t
+          have savings accounts, personal customers or contact details, and I can&apos;t make changes.
+        </p>
+      </>
+    );
   }
   const { heads, body } = table(data.columns, data.rows);
   // One value needs no table, unless the sentence around it is missing.
