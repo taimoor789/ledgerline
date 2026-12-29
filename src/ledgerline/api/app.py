@@ -82,6 +82,7 @@ def create_app(
     app.state.practice_checked = float("-inf")
     app.state.reuse_answers = bool(config and config.public_demo)
     app.state.trusted_proxies = config.trusted_proxies if config else 0
+    app.state.client_ip_header = config.client_ip_header if config else None
     if pool is not None:
         app.state.pool = pool
         app.state.client_id = settings.client_id if settings else "default"

@@ -230,5 +230,5 @@ Point the API at `ledgerline_demo`, set `LEDGERLINE_PRACTICE_DATABASE_URL` to `l
 
 - `LEDGERLINE_PUBLIC_DEMO=true` allows only the calls listed in `api/access.py`: some reads, two agent calls and the practice banks. Anything else, including endpoints added later, gets 403. Finished answers are saved and reused, so a repeated question costs nothing.
 - `LEDGERLINE_API_KEY_SHA256` makes writes and `/metrics` need `Authorization: Bearer <key>`. **Without either setting, anyone who can reach the API can write to the ledger.**
-- `LEDGERLINE_TRUSTED_PROXIES` is how many proxies sit in front. Visitor limits use the address that many steps from the end of `X-Forwarded-For`; anything before it can be faked.
+- `LEDGERLINE_TRUSTED_PROXIES` is how many proxies sit in front. Visitor limits use the address that many steps from the end of `X-Forwarded-For`; anything before it can be faked. If the host overwrites a header with the real address, name it in `LEDGERLINE_CLIENT_IP_HEADER` instead (Render: `cf-connecting-ip`).
 - `LEDGERLINE_WEB_ORIGINS` lists the sites whose pages may call the API.

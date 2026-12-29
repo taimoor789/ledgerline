@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import re
 
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -26,16 +27,24 @@ PUBLIC = tuple(
 )
 
 
+def visitor_ip(request: Request) -> str | None:
+    state = request.app.state
+    return client_ip(request.scope, state.trusted_proxies, state.client_ip_header)
+
+
 def is_public(method: str, path: str) -> bool:
     return any(method == m and p.fullmatch(path) for m, p in PUBLIC)
 
 
-def client_ip(scope: Scope, proxies: int) -> str | None:
+def client_ip(scope: Scope, proxies: int, header: str | None = None) -> str | None:
     """The visitor's address, `proxies` hops back.
 
     Each proxy adds the address it saw to the end of X-Forwarded-For. Anything further left was
-    sent by the visitor and can be made up.
+    sent by the visitor and can be made up. A `header` the host overwrites itself wins over that.
     """
+    if header:
+        found = [v for k, v in scope["headers"] if k == header.lower().encode()]
+        return found[0].decode("latin-1").strip() if len(found) == 1 else None
     if proxies:
         sent = b",".join(v for k, v in scope["headers"] if k == b"x-forwarded-for")
         hops = [h.strip() for h in sent.decode("latin-1").split(",") if h.strip()]

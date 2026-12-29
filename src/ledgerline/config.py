@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     api_key_sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
     # Proxies in front of the API that add to X-Forwarded-For. 0: ignore that header.
     trusted_proxies: int = Field(default=0, ge=0, le=5)
+    # A header the host always overwrites with the visitor's address, e.g. cf-connecting-ip.
+    # Used instead of counting proxies. Only safe if nobody can reach the API around that host.
+    client_ip_header: str | None = None
     # Visitors' practice accounts, in a database of their own. Unset: no demo bank.
     practice_database_url: str | None = None
     # Nothing new is saved there once it reaches this size.
