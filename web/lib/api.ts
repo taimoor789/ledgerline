@@ -134,6 +134,9 @@ async function call<T>(path: string, { body, token, key, signal }: Options = {})
   );
 }
 
+// The free host sleeps when idle. Waking it as the page opens hides most of the wait.
+export const wake = () => void fetch(`${BASE}/health`).catch(() => {});
+
 const SAME = {}; // a POST with nothing to say
 
 export const openBank = () => call<Bank & { token: string }>("/bank/visitors", { body: SAME });

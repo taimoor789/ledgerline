@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { ApiError, type Bank, openBank, readBank } from "./api";
+import { ApiError, type Bank, openBank, readBank, wake } from "./api";
 
 // This browser's practice bank. The token is the only way back in, so it stays in localStorage.
 const KEY = "ledgerline-visitor";
@@ -58,6 +58,8 @@ export function BankProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState<{ token: string; message: string } | null>(null);
   const opening = useRef<Promise<Session> | null>(null);
+
+  useEffect(wake, []);
 
   const load = useCallback(
     (from: string): Promise<Bank | null> =>

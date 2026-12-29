@@ -6,7 +6,8 @@
 
 The slice has every payment of each example account, of whoever it dealt with, and of whoever they
 dealt with, plus 1 in 50 of the rest. Examples come from the dev split, never the test one. Ids
-come out the same on every load, so web/data/demo.json works for any copy.
+come out the same on every load, so web/data/demo.json works for any copy. A hosted database must
+sort text the same way: create it with LOCALE_PROVIDER libc LOCALE 'en_US.utf8' TEMPLATE template0.
 """
 
 import argparse
