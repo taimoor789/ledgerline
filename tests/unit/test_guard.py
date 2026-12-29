@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from evals.gold import load
-from ledgerline.agent.guard import GuardError, check
+from ledgerline.agent.guard import GuardError, check, check_account_ids
 
 ALLOWED = [
     "SELECT count(*) FROM accounts",
@@ -125,3 +125,30 @@ def test_whatever_passes_still_passes_after_rewriting(sql: str) -> None:
     assert check(out, 100).sql == out
     # Independent of the parser: no call or cast we never allow survives in the text.
     assert not re.search(r"\b(pg_\w+|dblink|set_config|repeat)\s*\(|::|regclass\)", out.lower())
+
+
+@pytest.mark.parametrize(
+    ("where", "ok"),
+    [
+        ("from_account_id = 801928280", False),
+        ("801928280 = p.to_account_id", False),
+        ("from_account_id = '801928280'::bigint", False),
+        ("from_account_id IN (5, 801928280)", False),
+        ("from_account_id = 5", True),
+        ("sent_minor = 801928280", True),
+        (
+            "from_account_id = (SELECT account_id FROM accounts"
+            " WHERE account_number = '801928280')",
+            True,
+        ),
+    ],
+)
+def test_account_numbers_are_not_ids(where: str, ok: bool) -> None:
+    query = f"SELECT count(*) FROM payments p WHERE {where}"
+    question = "How many payments did account number 801928280 send?"
+    if ok:
+        check_account_ids(query, question)
+    else:
+        with pytest.raises(GuardError, match="not an account_id"):
+            check_account_ids(query, question)
+    check_account_ids(query, "How many payments were there?")

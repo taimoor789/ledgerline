@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Edge } from "./api.ts";
-import { cell, labels, money, nameAccounts } from "./format.ts";
-import { layout } from "./graph.ts";
+import { cell, initials, labels, money, nameAccounts, parseCents, relativeDay, table, usd } from "./format.ts";
+import { layout, overview } from "./graph.ts";
 
 const pay = (from: number, to: number, sent = 100): Edge => ({
   depth: 1,
@@ -25,22 +25,77 @@ test("money keeps every digit", () => {
 
 test("table cells", () => {
   assert.equal(cell(1234567), "1,234,567");
-  assert.equal(cell(null), "none");
+  assert.equal(cell(null), "None");
   assert.equal(cell("0.50"), "0.50");
 });
 
-test("account ids become numbers, amounts don't change", () => {
-  const names = new Map([[27354, "800240B70"]]);
+test("dollars", () => {
+  assert.equal(usd(328417), "$3,284.17");
+  assert.equal(usd(-5), "−$0.05");
+  assert.equal(usd(5, true), "+$0.05");
+});
+
+test("typed amounts", () => {
+  for (const [text, cents] of [
+    ["25", 2500], ["$1,250.5", 125050], ["0.07", 7], [" 19.99 ", 1999], ["9999999999.99", 999999999999],
+    ["1.234", null], ["1,00", null], ["-5", null], ["", null], ["1e3", null], [".", null], ["12345678901", null],
+  ] as const)
+    assert.equal(parseCents(text), cents, text);
+});
+
+test("initials", () => {
+  assert.equal(initials("Tomás Reyes"), "TR");
+  assert.equal(initials("City Power & Water"), "CP");
+  assert.equal(initials("42"), "?");
+});
+
+test("account ids become names, amounts don't change", () => {
+  const names = new Map([[27354, "Corvane Trading"]]);
   assert.equal(
-    nameAccounts("Account 27354 sent 27354.00 USD (27,354 units), then 127354. Account 27354.", names),
-    "Account 800240B70 sent 27354.00 USD (27,354 units), then 127354. Account 800240B70.",
+    nameAccounts("Account 27354 sent 27354.00 USD (27,354 units), then 127354. To 27354.", names),
+    "Corvane Trading sent 27354.00 USD (27,354 units), then 127354. To Corvane Trading.",
   );
 });
 
-test("the currency shows only when a number repeats", () => {
-  const node = (account_id: number, name: string, currency: string) => ({ account_id, name, currency });
-  const got = labels([node(1, "01:A", "USD"), node(2, "01:A", "EUR"), node(3, "01:B", "USD")]);
-  assert.deepEqual([...got.values()], ["A USD", "A EUR", "B"]);
+test("short account ids are named only when they can't be a count or an amount", () => {
+  const names = new Map([[65, "A"], [955, "B"], [12, "C"]]);
+  const same = ["paid 12 times", "955 payments", "955 different accounts", "955 USD", "955.10", "1,955", "Q955"];
+  for (const text of same) assert.equal(nameAccounts(text, names), text);
+  assert.equal(nameAccounts("Account 65 paid 955, and account 12.", names), "A paid B, and C.");
+});
+
+test("the currency shows only when a business has two accounts in the picture", () => {
+  const node = (account_id: number, currency: string) => ({ account_id, name: `01:${account_id}`, currency });
+  const got = labels([node(1, "USD"), node(2, "EUR"), node(3, "USD")], { 1: "A", 2: "A", 9: "Far" });
+  assert.deepEqual([1, 2, 3, 9].map((id) => got.get(id)), ["A (USD)", "A (EUR)", "3", "Far"]);
+});
+
+test("result tables write amounts out when the currency is known", () => {
+  assert.deepEqual(table(["account_id", "currency", "total_minor"], [["Corvane Trading", "USD", 150]]), {
+    heads: ["Account", "Currency", "Total"],
+    body: [["Corvane Trading", "USD", "1.50 USD"]],
+  });
+  assert.deepEqual(table(["sent_minor", "sent_currency", "received_currency"], [[150, "EUR", "USD"]]).body[0][0], "1.50 EUR");
+  assert.deepEqual(table(["total_minor"], [[150]]), { heads: ["Total in smallest unit"], body: [["150"]] });
+});
+
+test("days are counted in calendar days", () => {
+  const now = new Date(2026, 11, 28, 0, 30);
+  assert.equal(relativeDay(new Date(2026, 11, 28, 0, 5).toISOString(), now), "Today");
+  assert.equal(relativeDay(new Date(2026, 11, 27, 23, 59).toISOString(), now), "Yesterday");
+  assert.equal(relativeDay(new Date(2026, 11, 1).toISOString(), now), "Dec 1");
+  assert.equal(relativeDay(new Date(2025, 11, 1).toISOString(), now), "Dec 1, 2025");
+});
+
+test("the map keeps the most connected and groups the rest", () => {
+  const edges = [2, 3, 4, 5, 6, 7, 8].map((id) => pay(id, 1, 100)).concat(pay(1, 9), pay(9, 10), pay(10, 11), pay(9, 1));
+  const { nodes, links } = overview(1, edges, [8]);
+  const payers = nodes.filter((n) => n.column === -1);
+  assert.deepEqual(payers.map((n) => n.stands), [[8], [2], [3], [4], [5, 6, 7]]);
+  assert.equal(nodes.some((n) => n.id === 11), false);
+  const others = links.find((l) => l.from === payers[4].id)!;
+  assert.deepEqual([others.to, others.payments, others.totals], [1, 3, { USD: 300 }]);
+  assert.ok(links.every((l) => l.from !== l.to));
 });
 
 test("payers go left, payees right", () => {

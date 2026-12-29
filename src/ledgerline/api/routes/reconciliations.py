@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_v
 
 from ledgerline.api.deps import idempotent_write, pool
 from ledgerline.api.schemas import Id
+from ledgerline.bank import names
 from ledgerline.db import Conn
 from ledgerline.recon import statements
 
@@ -67,4 +68,5 @@ async def create(
 
 @router.get("/{statement_id}")
 async def read(statement_id: int, request: Request) -> dict[str, Any]:
-    return await statements.get(pool(request), statement_id)
+    found = await statements.get(pool(request), statement_id)
+    return await names.in_statement(pool(request), found)

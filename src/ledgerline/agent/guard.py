@@ -5,6 +5,7 @@ covers what privileges can't: system catalogs, functions with side effects, and 
 results. It is an allowlist: anything it doesn't recognise is rejected.
 """
 
+import re
 from dataclasses import dataclass
 
 import sqlglot
@@ -79,6 +80,30 @@ def check(sql: str, max_rows: int) -> Checked:
     if _rewrite(out, max_rows + 1) != out:
         raise GuardError("could not parse the query reliably")
     return Checked(out, max_rows)
+
+
+def check_account_ids(sql: str, question: str) -> None:
+    """An account number used as an account_id matches nothing and looks like a real zero."""
+    numbers = set(re.findall(r"\b\d{9}\b", question))
+    if not numbers:
+        return
+    for node in sqlglot.parse_one(sql, dialect="postgres").find_all(exp.EQ, exp.In):
+        sides = [node.this, *([node.expression] if isinstance(node, exp.EQ) else node.expressions)]
+        bare = [_unwrap(s) for s in sides]
+        if not any(isinstance(s, exp.Column) and s.name.endswith("account_id") for s in bare):
+            continue
+        for s in bare:
+            if isinstance(s, exp.Literal) and s.this in numbers:
+                raise GuardError(
+                    f"{s.this} is an account_number, not an account_id;"
+                    " find its account_id values in accounts"
+                )
+
+
+def _unwrap(node: exp.Expr) -> exp.Expr:
+    while isinstance(node, exp.Paren | exp.Cast):
+        node = node.this
+    return node
 
 
 def _rewrite(sql: str, cap: int) -> str:

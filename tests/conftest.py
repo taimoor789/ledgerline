@@ -23,7 +23,8 @@ TABLES = (
     " ledger.question_counts, ledger.cases, ledger.case_notes, ledger.bank_statements,"
     " ledger.bank_statement_lines, ledger.recon_results, ledger.recon_notes,"
     " ledger.outbox_events, ledger.saved_answers, reporting.seen_events, reporting.daily_activity,"
-    " ingest.files, ingest.aml_transactions, ingest.opening_balances"
+    " bank.visitors, bank.customers, bank.customer_accounts, bank.outside_accounts,"
+    " bank.decisions, bank.holders, ingest.files, ingest.aml_transactions, ingest.opening_balances"
 )
 
 settings.register_profile("ci", max_examples=50, stateful_step_count=30, deadline=None)

@@ -197,6 +197,33 @@ async def test_every_write_is_audited(app_client: httpx.AsyncClient, pool: async
             "SELECT count(*) FROM ledger.audit_log WHERE trace_id = $1", r.headers["x-trace-id"]
         ), path
         seen.add(path.replace(str(entry), "{entry_id}") if "reversals" in path else path)
+
+    app.state.practice = pool
+    opened = await app_client.post("/bank/visitors")
+    bank = opened.json()
+    first, second = (c["accounts"][0]["id"] for c in bank["customers"][:2])
+    lone = await app_client.post(
+        "/bank/customers",
+        json={"name": "Zed", "kind": "personal"},
+        headers={"X-Visitor": bank["token"], "Idempotency-Key": new_key()},
+    )
+    zed = f"/bank/customers/{lone.json()['customer_id']}"
+    replies = {"/bank/visitors": opened, "/bank/customers": lone}
+    for path, body in {
+        f"{zed}/savings": {},
+        f"{zed}/remove": {},
+        f"{zed}/restore": {},
+        "/bank/payments": {"from_account_id": first, "to_account_id": second, "amount": 5},
+        "/bank/decisions": {"account_id": a, "decision": "fine"},
+    }.items():
+        headers = {"X-Visitor": bank["token"], "Idempotency-Key": new_key()}
+        replies[path] = await app_client.post(path, json=body, headers=headers)
+    for path, r in replies.items():
+        assert r.status_code in (200, 201), (path, r.text)
+        assert await pool.fetchval(
+            "SELECT count(*) FROM ledger.audit_log WHERE trace_id = $1", r.headers["x-trace-id"]
+        ), path
+        seen.add(path)
     paths = {p for p, item in app.openapi()["paths"].items() for m in item if m != "get"}
     assert len(seen) == len(paths), paths
 

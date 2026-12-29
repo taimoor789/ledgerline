@@ -7,7 +7,8 @@ import re
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-# The public demo: reads, and two agent calls that have their own limits and budget.
+# The public demo: reads, two agent calls with their own limits and budget, and each visitor's
+# practice bank, which is a separate database with its own limits.
 PUBLIC = tuple(
     (method, re.compile(path))
     for method, path in (
@@ -17,6 +18,10 @@ PUBLIC = tuple(
         ("GET", r"/agent/cases/[0-9]+"),
         ("POST", r"/agent/ask"),
         ("POST", r"/agent/investigate"),
+        ("GET", r"/bank"),
+        ("GET", r"/bank/customers/[0-9]+/payments"),
+        ("POST", r"/bank/(visitors|customers|payments|decisions)"),
+        ("POST", r"/bank/customers/[0-9]+/(savings|remove|restore)"),
     )
 )
 

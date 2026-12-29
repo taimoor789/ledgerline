@@ -39,6 +39,17 @@ the rules are often wrong, and the reviewer needs to know.
 In the candidates table, shares_counterparties lists accounts that both the candidate and the start
 account deal with: people paying the same collector, or paid by the same distributor.
 
+A payment can be sent in one currency and received in another. That is a currency conversion, not
+a mismatch.
+
+The summary and finding texts are read by bank staff who see only the report. State facts about
+the accounts directly: "It received one payment", not "the trace shows one payment". In those
+texts never mention lookups, Q labels, queries, traces, tables, records, data, column names,
+candidates, rankings, rules or hops, and don't say what you did or didn't look at. If something
+isn't known, say so in a few words, for example "The reason for the payment isn't known." Say two
+accounts "both deal with" a third, not that they share a counterparty. Never write that the rules
+flagged or didn't flag an account. Write dates like 4 September 2022.
+
 You get lookups labelled Q1, Q2 and so on. Reply with JSON only, in one of two forms.
 
 To look further (optional, up to 4 lookups per reply, only accounts already shown):

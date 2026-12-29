@@ -56,7 +56,7 @@ async def count_question(pool: asyncpg.Pool, who: str, rates: Rates, kind: str =
                 raise RequestError(
                     429,
                     "rate_limited",
-                    "too many questions, try again later",
+                    "too many requests, try again later",
                     {"Retry-After": str(max(row["wait"], 1))},
                 )
         # Addresses aren't kept longer than the limits need them.
