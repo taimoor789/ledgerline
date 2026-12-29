@@ -25,7 +25,7 @@ All money, names and transactions are synthetic. The staff side uses IBM's anti-
 | Prompt-injection attacks that changed a verdict or the ledger | 0 of 46 |
 | Planted statement errors caught | 514 of 552, with 54 false alarms |
 
-Speeds are from my laptop. The questions and statement errors were made for this project. Full numbers, with the commit each came from, are in [docs/results.json](docs/results.json).
+Speeds are from my laptop. The questions and statement errors were made for this project. Full numbers, with the commit each came from, are in [docs/results.json](docs/results.json). The reasoning behind the main choices is in [DESIGN.md](DESIGN.md).
 
 ## Stack
 
