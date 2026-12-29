@@ -12,7 +12,7 @@ const EXAMPLES = [
   `How many payments did ${demo.cases[3].holder} send, in each currency?`,
   "Which 3 currencies had the most payments?",
   "What was the largest US dollar payment made by cheque?",
-  `What is the home address of ${demo.cases[0].holder}?`,
+  "Which account received the most payments?",
 ];
 
 export function Assistant() {
@@ -73,7 +73,9 @@ export function Assistant() {
 
 function Reply({ data }: { data: Answer }) {
   if (data.outcome === "failed") return <p>I couldn&apos;t find an answer. Try asking it another way.</p>;
-  if (data.outcome === "refused") return <p className="answer">I can&apos;t answer that. {data.answer}</p>;
+  if (data.outcome === "refused") {
+    return <p className="answer">I can&apos;t help with that. I can only look up accounts, balances and payments.</p>;
+  }
   const { heads, body } = table(data.columns, data.rows);
   // One value needs no table, unless the sentence around it is missing.
   const show = body.length > 1 || (!data.answer && body.length > 0);
@@ -81,7 +83,7 @@ function Reply({ data }: { data: Answer }) {
     <>
       {data.answer && <p className="answer">{data.answer}</p>}
       {data.error && <p className="note mild">{data.error} The figures below are still correct.</p>}
-      {!data.answer && body.length === 0 && <p>Nothing matched.</p>}
+      {!data.answer && body.length === 0 && <p>I couldn&apos;t find anything for that.</p>}
       {show && (
         <div className="scroll" tabIndex={0} role="region" aria-label="Figures">
           <table className="table">

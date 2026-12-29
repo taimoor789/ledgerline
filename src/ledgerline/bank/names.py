@@ -12,6 +12,8 @@ from typing import Any
 import asyncpg
 
 _NUMBER = re.compile(r"\b[0-9A-F]{9}\b")
+# Dropped before a name: "account number Galanto Timber" reads badly.
+_LABEL = r"(?:\b(?:[Tt]he )?[Aa]ccount (?:number |id |ID )?)?"
 _WORD = re.compile(r"[A-Za-z]+")
 
 _STARTS = (
@@ -88,7 +90,8 @@ async def to_numbers(pool: asyncpg.Pool, question: str) -> str:
     for start, end, name in reversed(pairs):
         if number := known.get(name):
             before = question[:start]
-            word = "" if before.rstrip().lower().endswith("account") else "account "
+            # "number" matters: without it the agent has read these as account ids.
+            word = "number " if before.rstrip().lower().endswith("account") else "account number "
             question = before + word + number + question[end:]
     return question
 
@@ -102,9 +105,11 @@ async def in_reply(pool: asyncpg.Pool, reply: dict[str, Any]) -> dict[str, Any]:
     by_number = await _names(pool, _NUMBER.findall(" ".join(texts)))
 
     def named(text: str) -> str:
-        text = _NUMBER.sub(lambda m: by_number.get(m[0], m[0]), text)
+        text = re.sub(_LABEL + r"\b([0-9A-F]{9})\b", lambda m: by_number.get(m[1], m[0]), text)
         # Not part of an amount or a longer number.
-        return re.sub(r"(?<![\d.,])\d{4,}(?!\d|[.,]\d)", lambda m: by_id.get(int(m[0]), m[0]), text)
+        return re.sub(
+            _LABEL + r"(?<![\d.,])(\d{4,})(?!\d|[.,]\d)", lambda m: by_id.get(int(m[1]), m[0]), text
+        )
 
     def cell(column: int, value: Any) -> Any:
         if column in ids_in:

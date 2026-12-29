@@ -46,11 +46,11 @@ async def test_questions_and_answers(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as c:
         r = await c.post("/agent/ask", json={"question": "How often does corvane trading pay?"})
-    assert "account 80AB12CD0 pay?" in llm.seen[0].user
+    assert "account number 80AB12CD0 pay?" in llm.seen[0].user
     assert all("Corvane" not in request.user for request in llm.seen)
     assert r.json()["rows"] == [["Corvane Trading", "Corvane Trading", 7]]
     assert r.json()["answer"] == (
-        f"Account Corvane Trading (Corvane Trading) made 7 payments of {account}.00 USD."
+        f"Corvane Trading (Corvane Trading) made 7 payments of {account}.00 USD."
     )
     kept = await pool.fetchval("SELECT body FROM ledger.saved_answers")
     assert "80AB12CD0" not in json.dumps({k: kept[k] for k in ("answer", "rows")})
@@ -63,7 +63,9 @@ async def test_unknown_names_stay_as_they_are(
     for text in ("Who is Corvane, Trading?", "Largest payment in EUR?", ""):
         assert await names.to_numbers(pool, text) == text
     asked = "Did account Corvane Trading pay CORVANE  TRADING?"
-    assert await names.to_numbers(pool, asked) == "Did account 80AB12CD0 pay account 80AB12CD0?"
+    assert await names.to_numbers(pool, asked) == (
+        "Did account number 80AB12CD0 pay account number 80AB12CD0?"
+    )
 
 
 async def test_statements_name_both_sides(

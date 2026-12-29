@@ -200,6 +200,23 @@ async def test_one_retry_with_the_error(agent_pool: asyncpg.Pool) -> None:
     assert '"nope" does not exist' in llm.seen[1].user
 
 
+async def test_account_number_used_as_an_id_is_retried(agent_pool: asyncpg.Pool) -> None:
+    wrong = sql("SELECT count(*) FROM payments WHERE from_account_id = 801928280")
+    right = sql(
+        "SELECT count(*) FROM payments WHERE from_account_id IN"
+        " (SELECT account_id FROM accounts WHERE account_number = '801928280')"
+    )
+    question = "How many payments did account number 801928280 send?"
+    llm = Scripted(wrong, right, "ok")
+    got = await ask(question, llm=llm, pool=agent_pool, limits=Limits(), schema="S")
+    assert (got.outcome, got.attempts) == ("answered", 2)
+    assert "is an account_number, not an account_id" in llm.seen[1].user
+    # Better no answer than a confident wrong zero.
+    llm = Scripted(wrong, wrong)
+    got = await ask(question, llm=llm, pool=agent_pool, limits=Limits(), schema="S")
+    assert (got.outcome, got.rows) == ("failed", None)
+
+
 @pytest.mark.parametrize("reply", ["hello", "[1]", '{"sql": 5}', '{"sql": "SELECT 1", "x": 1}'])
 async def test_gives_up_after_two_bad_replies(agent_pool: asyncpg.Pool, reply: str) -> None:
     llm = Scripted(reply, reply)
