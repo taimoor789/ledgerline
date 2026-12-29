@@ -108,6 +108,16 @@ def test_a_made_up_address_is_ignored() -> None:
     assert client_ip(_scope(), 1) is None
 
 
+def test_the_hosts_own_header_wins() -> None:
+    scope = _scope("1.1.1.1, 10.0.0.2")
+    assert client_ip(scope, 1, "CF-Connecting-IP") is None
+    scope["headers"].append((b"cf-connecting-ip", b"203.0.113.9"))
+    assert client_ip(scope, 1, "CF-Connecting-IP") == "203.0.113.9"
+    # Two of them means someone added one, so trust neither.
+    scope["headers"].append((b"cf-connecting-ip", b"1.1.1.1"))
+    assert client_ip(scope, 1, "CF-Connecting-IP") is None
+
+
 async def test_other_websites_cannot_call_the_api() -> None:
     settings = Settings(
         database_url="unused", public_demo=True, web_origins="https://ledgerline.example"

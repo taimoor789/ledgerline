@@ -10,7 +10,7 @@ from ledgerline.agent.investigate import MAX_RANKED, investigate
 from ledgerline.agent.lookups import Scope, TooSlow
 from ledgerline.agent.ratelimit import count_question, visitor
 from ledgerline.agent.runner import to_json
-from ledgerline.api.access import client_ip
+from ledgerline.api.access import visitor_ip
 from ledgerline.api.deps import pool
 from ledgerline.api.schemas import Id
 from ledgerline.bank import names
@@ -58,7 +58,7 @@ async def ask_question(body: Question, request: Request) -> dict[str, Any]:
     reuse, key = request.app.state.reuse_answers, saved.same_question(body.question)
     if reuse and (before := await saved.find(pool(request), "ask", key)):
         return before
-    who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
+    who = visitor(visitor_ip(request))
     await count_question(pool(request), who, agent.rates)
     if agent.schema is None:
         agent.schema = await describe_schema(agent.pool)
@@ -95,7 +95,7 @@ def _exact(value: Any) -> Any:
 @router.post("/investigate")
 async def investigate_account(body: Investigate, request: Request) -> dict[str, Any]:
     agent = _agent(request)
-    who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
+    who = visitor(visitor_ip(request))
     until = body.until or datetime.now(UTC)
     reuse = request.app.state.reuse_answers
     key = f"{body.account_id} {until.astimezone(UTC).isoformat()} {body.days}"
@@ -154,7 +154,7 @@ async def decide_note(note_id: int, body: Decision, request: Request) -> dict[st
 @router.post("/reconciliations/{statement_id}/suggest")
 async def suggest_matches(statement_id: int, request: Request) -> dict[str, Any]:
     agent = _agent(request)
-    who = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
+    who = visitor(visitor_ip(request))
     await count_question(pool(request), who, agent.investigate_rates, kind="reconcile:")
     async with pool(request).acquire() as conn:
         left = await reconcile.leftovers(conn, statement_id)

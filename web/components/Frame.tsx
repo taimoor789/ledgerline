@@ -49,14 +49,14 @@ export function Title({ children }: { children: React.ReactNode }) {
 export function Wait({ rows = 3, children }: { rows?: number; children?: string }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setSlow(true), 8000);
+    const t = setTimeout(() => setSlow(true), 5000);
     return () => clearTimeout(t);
   }, []);
   return (
     <div role="status">
       <p className={children || slow ? "soft" : "sr"} style={{ marginBottom: ".75rem" }}>
         {children ?? "Loading."}
-        {slow && " The bank sleeps when nobody is using it, so the first visit can take a while."}
+        {slow && " The bank was asleep and is waking up. This can take about a minute."}
       </p>
       <div className="wait" aria-hidden="true">
         {Array.from({ length: rows }, (_, i) => (

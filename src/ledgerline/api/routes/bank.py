@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ledgerline.agent.ratelimit import Rates, count_question, visitor
-from ledgerline.api.access import client_ip
+from ledgerline.api.access import visitor_ip
 from ledgerline.api.deps import idempotent_write, strategy
 from ledgerline.api.schemas import Id
 from ledgerline.bank import practice
@@ -103,7 +103,7 @@ async def _write(
 @router.post("/visitors", status_code=201)
 async def open_bank(request: Request) -> dict[str, Any]:
     pool = _pool(request)
-    address = visitor(client_ip(request.scope, request.app.state.trusted_proxies))
+    address = visitor(visitor_ip(request))
     await count_question(pool, address, NEW_BANKS, kind="bank:")
     await _check_space(request, pool)
     async with pool.acquire() as conn, conn.transaction():

@@ -62,6 +62,7 @@ test("short account ids are named only when they can't be a count or an amount",
   const same = ["paid 12 times", "955 payments", "955 different accounts", "955 USD", "955.10", "1,955", "Q955"];
   for (const text of same) assert.equal(nameAccounts(text, names), text);
   assert.equal(nameAccounts("Account 65 paid 955, and account 12.", names), "A paid B, and C.");
+  assert.equal(nameAccounts("Account 955 received payments. 955 received payments.", names), "B received payments. 955 received payments.");
 });
 
 test("the currency shows only when a business has two accounts in the picture", () => {
