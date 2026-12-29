@@ -8,7 +8,7 @@ from typing import Any
 import asyncpg
 
 from ledgerline import telemetry
-from ledgerline.agent.guard import SCHEMA, Checked, GuardError, check
+from ledgerline.agent.guard import SCHEMA, Checked, GuardError, check, check_account_ids
 
 
 @dataclass(frozen=True)
@@ -31,11 +31,12 @@ class QueryError(Exception):
     """The query was refused or failed. The message is safe to send back to the LLM."""
 
 
-async def run(pool: asyncpg.Pool, sql: str, limits: Limits) -> Rows:
+async def run(pool: asyncpg.Pool, sql: str, limits: Limits, question: str = "") -> Rows:
     """Raises GuardError or QueryError."""
     with telemetry.tracer.start_as_current_span("agent.query") as span:
         try:
             checked = check(sql, limits.max_rows)
+            check_account_ids(checked.sql, question)
         except GuardError:
             span.set_attribute("ledgerline.guard", "blocked")
             raise

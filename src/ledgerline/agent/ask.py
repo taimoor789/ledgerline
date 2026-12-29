@@ -7,7 +7,7 @@ from typing import Any
 
 import asyncpg
 
-from ledgerline.agent.guard import SCHEMA, GuardError, check, check_account_ids
+from ledgerline.agent.guard import SCHEMA, GuardError
 from ledgerline.agent.llm import LLM, Completion, LLMError, OutOfUsage, Request
 from ledgerline.agent.runner import Limits, QueryError, Rows, run, to_json
 from ledgerline.ledger import audit
@@ -138,9 +138,7 @@ async def _find_rows(
                 result.answer, result.error = reply["refuse"], None
                 return
             result.sql = reply["sql"]
-            check(reply["sql"], limits.max_rows)
-            check_account_ids(reply["sql"], result.question)
-            result.rows = await run(pool, reply["sql"], limits)
+            result.rows = await run(pool, reply["sql"], limits, result.question)
             result.sql = result.rows.sql
             result.outcome, result.error = "answered", None
             return
