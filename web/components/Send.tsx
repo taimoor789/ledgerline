@@ -11,6 +11,7 @@ import { resolve } from "@/lib/starter";
 import { Amount } from "./Amount";
 import { Engraving } from "./Art";
 import { Avatar, CustomerFrame, ending, Problem, Slow, Title } from "./Frame";
+import { usePassage } from "./Passage";
 
 export function Send() {
   const query = useSearchParams();
@@ -23,10 +24,11 @@ export function Send() {
   );
 }
 
-type Step = { name: "form" } | { name: "review"; key: string } | { name: "done"; reference: number };
+type Step = { name: "form" } | { name: "review"; key: string } | { name: "done"; reference: number; held: boolean };
 
 function Steps({ customer, first }: { customer: Customer; first: number | null }) {
   const { bank, open, refresh } = useBank();
+  const go = usePassage();
   const [pickedFrom, setFrom] = useState(customer.accounts[0].id);
   const [pickedTo, setTo] = useState<number | null>(first);
   // The real bank can arrive while someone is filling this in.
@@ -75,16 +77,22 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
       <div className="narrow">
         <div className="done">
           <Engraving seed={`sent${step.reference}`} lines={30} strength={0.4} />
-          <div className="travel" aria-hidden="true">
+          <div className={`travel ${step.held ? "held" : ""}`} aria-hidden="true">
             <Avatar name={customer.name} color="on" />
             <span className="path">
               <span className="coin">{usd(cents!)}</span>
             </span>
             <Avatar name={target ?? ""} color="on" />
           </div>
-          <Title>Sent to {target}</Title>
+          <Title>{step.held ? `On hold for ${target}` : `Sent to ${target}`}</Title>
           <div className="review">{usd(cents!)}</div>
         </div>
+        {step.held && (
+          <p style={{ marginBottom: "1.25rem" }}>
+            We check payments of {usd(bank!.hold_from)} or more before they go through. The money has left your
+            account, and {target} gets it once our staff approve it.
+          </p>
+        )}
         <section className="panel">
           <dl className="facts">
             {summary}
@@ -119,11 +127,21 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
           >
             Send another
           </button>
+          {step.held && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => go({ href: "/staff/", from: ".done", to: ".side", color: "ink", words: "Hello, June" })}
+            >
+              Review it as June
+            </button>
+          )}
         </div>
       </div>
     );
 
   if (step.name === "review") {
+    const willHold = cents! >= bank!.hold_from && !own.some((a) => a.id === to);
     const confirm = async () => {
       setBusy(true);
       setProblem(null);
@@ -138,7 +156,7 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
         // The key stays the same if the reply gets lost, so trying again can't pay twice.
         const sent = await pay(token, step.key, body);
         await refresh();
-        setStep({ name: "done", reference: sent.entry_id });
+        setStep({ name: "done", reference: sent.entry_id, held: sent.held });
       } catch (e) {
         if (e instanceof ApiError && e.code === "insufficient_funds") {
           // Spent somewhere else since this page loaded: go back and show the new balance.
@@ -168,6 +186,7 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
             )}
           </dl>
         </section>
+        {willHold && <p style={{ marginTop: "1rem" }}>Our staff check payments this large first, so it won&apos;t arrive right away.</p>}
         {busy && <Slow>The bank is waking up. Your payment goes through as soon as it&apos;s ready.</Slow>}
         {problem && <Problem>{problem}</Problem>}
         <div className="actions" style={{ marginTop: "1.25rem" }}>

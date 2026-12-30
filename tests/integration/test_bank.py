@@ -345,6 +345,8 @@ async def test_the_site_shows_the_same_bank_before_the_real_one_opens(
             [p["name"] for p in b["payees"]],
             b["decisions"],
             b["max_customers"],
+            b["hold_from"],
+            b["holds"],
         )
 
     assert bank(real) == bank(shown["bank"])
@@ -365,3 +367,125 @@ async def test_the_site_shows_the_same_bank_before_the_real_one_opens(
         got = await visitor.payments(theirs["id"], limit=100)
         fields = ("account_id", "at", "name", "note", "amount", "balance")
         assert [tuple(p[f] for f in fields) for p in got["items"]] == expected
+
+
+async def held(v: Visitor, amount: int = 250_000) -> tuple[dict[str, Any], int]:
+    north, tomas = await v.account("Northgate Cycles"), await v.account("Tomás Reyes")
+    r = await v.pay(north["id"], tomas["id"], amount, "big")
+    assert (r.status_code, r.json()["held"]) == (201, True)
+    return north, (await v.state())["holds"][0]["id"]
+
+
+@pytest.mark.parametrize("decision", ["approve", "block"])
+async def test_a_large_payment_waits_for_staff(
+    site: httpx.AsyncClient, pool: asyncpg.Pool, decision: str
+) -> None:
+    v = await arrive(site)
+    tomas = await v.account("Tomás Reyes")
+    north, hold = await held(v)
+    # A retry of the same payment can't hold it twice.
+    assert (await v.pay(north["id"], tomas["id"], 250_000, "big")).status_code == 201
+    state = await v.state()
+    assert len(state["holds"]) == 1
+    shown = state["holds"][0]
+    assert (shown["from_name"], shown["to_name"], shown["status"]) == (
+        "Northgate Cycles",
+        "Tomás Reyes",
+        "held",
+    )
+    # From the starting history: a shop rent of $4,200.00, and one payment of wages to Tomás.
+    assert (shown["largest_before"], shown["paid_before"]) == (420_000, 1)
+    assert (await v.account("Northgate Cycles"))["balance"] == north["balance"] - 250_000
+    assert (await v.account("Tomás Reyes"))["balance"] == tomas["balance"]
+
+    r = await v.post(f"holds/{hold}", {"decision": decision})
+    assert r.status_code == 200
+    approved = decision == "approve"
+    assert r.json()["holds"][0]["status"] == ("approved" if approved else "blocked")
+    sent, got = (250_000, 250_000) if approved else (0, 0)
+    assert (await v.account("Northgate Cycles"))["balance"] == north["balance"] - sent
+    assert (await v.account("Tomás Reyes"))["balance"] == tomas["balance"] + got
+
+    ids = {c["name"]: c["id"] for c in v.opened["customers"]}
+    theirs = [
+        (p["name"], p["amount"], p["hold"])
+        for p in (await v.payments(ids["Northgate Cycles"]))["items"][: 1 if approved else 2]
+    ]
+    if approved:
+        assert theirs == [("Tomás Reyes", -250_000, "approved")]
+        first = (await v.payments(ids["Tomás Reyes"]))["items"][0]
+        assert (first["name"], first["amount"], first["hold"]) == (
+            "Northgate Cycles",
+            250_000,
+            None,
+        )
+    else:
+        assert theirs == [
+            ("Tomás Reyes", 250_000, "returned"),
+            ("Tomás Reyes", -250_000, "blocked"),
+        ]
+    # Deciding the same again is harmless; changing your mind is too late.
+    assert (await v.post(f"holds/{hold}", {"decision": decision})).status_code == 200
+    other = "block" if approved else "approve"
+    late = await v.post(f"holds/{hold}", {"decision": other})
+    assert (late.status_code, late.json()["error"]["code"]) == (409, "hold_decided")
+    async with pool.acquire() as conn:
+        assert await find_violations(conn) == {}
+        assert await conn.fetchval(HELD_BALANCE) == 0
+
+
+HELD_BALANCE = """
+SELECT b.balance FROM ledger.account_balances b
+JOIN bank.outside_accounts o USING (account_id) WHERE o.key = 'held'
+"""
+
+
+async def test_approving_and_blocking_at_once_moves_the_money_once(
+    site: httpx.AsyncClient, pool: asyncpg.Pool
+) -> None:
+    v = await arrive(site)
+    tomas = await v.account("Tomás Reyes")
+    north, hold = await held(v)
+    async with asyncio.timeout(30):
+        got = await asyncio.gather(
+            *(v.post(f"holds/{hold}", {"decision": d}) for d in ("approve", "block") * 5)
+        )
+    assert sorted(r.status_code for r in got) == [200] * 5 + [409] * 5
+    ends = (
+        (await v.account("Northgate Cycles"))["balance"],
+        (await v.account("Tomás Reyes"))["balance"],
+    )
+    assert ends in (
+        (north["balance"] - 250_000, tomas["balance"] + 250_000),
+        (north["balance"], tomas["balance"]),
+    )
+    async with pool.acquire() as conn:
+        assert await find_violations(conn) == {}
+        assert await conn.fetchval(HELD_BALANCE) == 0
+
+
+async def test_what_is_held(site: httpx.AsyncClient) -> None:
+    v = await arrive(site)
+    checking, savings = await v.account("Maya Okafor"), await v.account("Maya Okafor", "savings")
+    rent = v.opened["payees"][-1]["id"]
+    limit = v.opened["hold_from"]
+    for source, target, amount, wait in (
+        (savings["id"], checking["id"], limit, False),  # their own money
+        (checking["id"], rent, limit - 1, False),
+        (checking["id"], rent, limit, True),
+    ):
+        r = await v.pay(source, target, amount)
+        assert (r.status_code, r.json()["held"]) == (201, wait)
+    # The held money is gone from the account, so it can't be spent again.
+    left = (await v.account("Maya Okafor"))["balance"]
+    assert left == checking["balance"] - limit + 1
+    assert (await v.pay(checking["id"], rent, left + 1)).status_code == 409
+
+
+async def test_only_your_own_held_payments(site: httpx.AsyncClient) -> None:
+    a, b = await arrive(site), await arrive(site)
+    _, hold = await held(a)
+    assert (await b.post(f"holds/{hold}", {"decision": "approve"})).status_code == 404
+    assert (await b.state())["holds"] == []
+    assert (await a.post(f"holds/{hold}", {"decision": "maybe"})).status_code == 422
+    assert (await a.state())["holds"][0]["status"] == "held"

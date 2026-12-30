@@ -178,3 +178,9 @@ details.panel { border: 1px solid var(--line); margin: 0; padding: 1.1rem 1.35re
   .zip .bad i:not(.none) { animation: spot .4s var(--at) both; } @keyframes spot { from { background: #b9c8ca; } }
 }
 @media (max-width: 860px) { .player { flex-wrap: wrap; } .player input { order: 3; flex-basis: 100%; } }
+
+/* payments on hold */
+.travel.held .coin { left: 50%; translate: -50% -50%; background: var(--warn-bg); color: var(--warn); }
+.travel.live { margin: .75rem 0 1.25rem; } .travel.live .path { background: var(--line); } .travel.live .coin { border: 1px solid currentColor; animation: none; transition: left .9s var(--ease), translate .9s var(--ease), background .4s, color .4s; }
+.travel.approved .coin { background: var(--good-bg); color: var(--good); } .travel.blocked .coin { left: 0; translate: 0 -50%; background: var(--bad-bg); color: var(--bad); }
+.tx .num .tag { margin-top: .15rem; }

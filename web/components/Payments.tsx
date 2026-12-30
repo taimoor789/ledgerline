@@ -94,10 +94,13 @@ export function Payments({
               <Avatar name={p.name} />
               <span>
                 <b>{p.name}</b>
-                <span className="soft small">{p.note ?? "Payment"}</span>
+                <span className="soft small">{p.hold === "returned" ? "Returned to you" : (p.note ?? "Payment")}</span>
               </span>
               <span className={`num ${p.amount > 0 ? "in" : ""}`}>
                 <b>{usd(p.amount, true)}</b>
+                {(p.hold === "held" || p.hold === "blocked") && (
+                  <span className={`tag ${p.hold === "held" ? "warn" : "bad"}`}>{p.hold === "held" ? "On hold" : "Blocked"}</span>
+                )}
               </span>
             </button>
             {open === p.id && (

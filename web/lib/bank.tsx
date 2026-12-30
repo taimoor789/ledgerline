@@ -95,6 +95,19 @@ export function BankProvider({ children }: { children: React.ReactNode }) {
     if (token && missing) void load(token);
   }, [token, missing, load]);
 
+  // Another tab may have moved money, so look again when this one comes back into view.
+  useEffect(() => {
+    const look = () => {
+      const have = read();
+      if (document.visibilityState === "visible" && have && live.current?.token === have) {
+        setOpened(null);
+        void load(have);
+      }
+    };
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [load]);
+
   // The visitor's real bank, opened now if they don't have one. Every change waits for this.
   const open = useCallback(async () => {
     const have = read();

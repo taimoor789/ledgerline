@@ -1,7 +1,7 @@
 import type { Bank, Page } from "./api";
 
 // The last bank and payments this browser saw. They show at once while newer ones load.
-const KEY = "ledgerline-last";
+const KEY = "ledgerline-last-2"; // a new name whenever the shape changes
 type Last = { token: string; bank?: Bank; pages: Record<string, Page> };
 
 function read(token: string): Last {

@@ -21,7 +21,7 @@ export function CaseView() {
     <>
       <Link className="back" href="/staff/">
         <Icon name="next" />
-        Accounts to review
+        To review
       </Link>
       {found ? <View key={id} found={found} /> : <h1>There&apos;s no case for this account</h1>}
     </>

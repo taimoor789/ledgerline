@@ -19,6 +19,7 @@ from ledgerline.ledger.queries import LATEST, MAX_ID, decode_cursor, encode_curs
 from ledgerline.money import AccountType
 
 type Kind = Literal["personal", "business"]
+type Review = Literal["approve", "block"]
 type Decision = Literal["new", "escalated", "fine"]
 
 MAX_CUSTOMERS = 6
@@ -27,10 +28,13 @@ MAX_PAYMENTS_A_DAY = 20
 MAX_DECISIONS = 50
 CURRENCY = "USD"
 WELCOME = 100_000
+HOLD_FROM = 200_000  # payments this large wait for staff
+MAX_HOLDS_SHOWN = 20
 
 # key: name, and whether visitors can pay it.
 OUTSIDE = {
     "bank": ("Ledgerline", False),
+    "held": ("Held for review", False),
     "bakery": ("Corner Bakery", False),
     "market": ("Greenleaf Market", False),
     "transit": ("Metro Transit", False),
@@ -89,6 +93,15 @@ class CustomerNotFound(LedgerError):
     code = "customer_not_found"
 
 
+class HoldNotFound(LedgerError):
+    status = 404
+    code = "hold_not_found"
+
+
+class HoldDecided(LedgerError):
+    code = "hold_decided"
+
+
 class SavingsExists(LedgerError):
     code = "savings_exists"
 
@@ -141,6 +154,17 @@ async def open_bank(conn: Conn) -> str:
 
 
 async def _outside(conn: Conn) -> dict[str, int]:
+    ids = await _outside_ids(conn)
+    # The history touches these in no fixed order, so take every lock first, in id order.
+    await conn.execute(
+        "SELECT 1 FROM ledger.account_balances WHERE account_id = ANY($1::bigint[])"
+        " ORDER BY account_id FOR UPDATE",
+        list(ids.values()),
+    )
+    return ids
+
+
+async def _outside_ids(conn: Conn) -> dict[str, int]:
     rows = await conn.fetch("SELECT key, account_id FROM bank.outside_accounts")
     if len(rows) < len(OUTSIDE):
         await conn.execute("SELECT pg_advisory_xact_lock(hashtext('bank.outside_accounts'))")
@@ -151,20 +175,13 @@ async def _outside(conn: Conn) -> dict[str, int]:
                 await conn.execute(
                     "INSERT INTO bank.outside_accounts (account_id, key, name, payable)"
                     " VALUES ($1, $2, $3, $4)",
-                    await _ledger_account(conn, f"outside:{key}", allow_negative=True),
+                    await _ledger_account(conn, f"outside:{key}", allow_negative=key != "held"),
                     key,
                     name,
                     payable,
                 )
         rows = await conn.fetch("SELECT key, account_id FROM bank.outside_accounts")
-    ids = {r["key"]: int(r["account_id"]) for r in rows}
-    # The history touches these in no fixed order, so take every lock first, in id order.
-    await conn.execute(
-        "SELECT 1 FROM ledger.account_balances WHERE account_id = ANY($1::bigint[])"
-        " ORDER BY account_id FOR UPDATE",
-        list(ids.values()),
-    )
-    return ids
+    return {r["key"]: int(r["account_id"]) for r in rows}
 
 
 async def _ledger_account(conn: Conn, ref: str, *, allow_negative: bool = False) -> int:
@@ -313,10 +330,10 @@ async def pay(
             {"Retry-After": str(int((midnight - now).total_seconds()) + 1)},
         )
     own = {
-        r["account_id"]
+        r["account_id"]: r["customer_id"]
         for r in await conn.fetch(
             """
-            SELECT a.account_id FROM bank.customer_accounts a
+            SELECT a.account_id, a.customer_id FROM bank.customer_accounts a
             JOIN bank.customers c ON c.id = a.customer_id
             WHERE c.visitor_id = $1 AND c.removed_at IS NULL
             """,
@@ -329,9 +346,82 @@ async def pay(
         "SELECT payable FROM bank.outside_accounts WHERE account_id = $1", to_account_id
     ):
         raise AccountNotFound(f"account {to_account_id} not found")
-    return await _move(
-        conn, from_account_id, to_account_id, amount, note, strategy=strategy
+    # Moving money between your own accounts is never held.
+    if amount >= HOLD_FROM and own[from_account_id] != own.get(to_account_id):
+        return await _hold(conn, visitor, from_account_id, to_account_id, amount, note, strategy)
+    sent_now = await _move(conn, from_account_id, to_account_id, amount, note, strategy=strategy)
+    return {**sent_now, "held": False}
+
+
+# Payments to someone else that went through, a held one counting as paid to its real receiver.
+_BEFORE = """
+WITH paid AS (
+  SELECT p.amount, coalesce(h.to_account_id, o.account_id) AS to_account_id
+  FROM ledger.postings p
+  JOIN ledger.postings o ON o.entry_id = p.entry_id AND o.effective_at = p.effective_at
+    AND o.account_id <> p.account_id
+  LEFT JOIN bank.holds h ON h.entry_id = p.entry_id
+  WHERE p.account_id = $1 AND p.amount > 0 AND coalesce(h.status, 'approved') = 'approved'
+)
+SELECT coalesce(max(amount), 0) AS largest, count(*) FILTER (WHERE to_account_id = $2) AS times
+FROM paid
+WHERE to_account_id NOT IN (
+  SELECT b.account_id FROM bank.customer_accounts a
+  JOIN bank.customer_accounts b ON b.customer_id = a.customer_id WHERE a.account_id = $1
+)
+"""
+
+
+async def _hold(
+    conn: Conn,
+    visitor: int,
+    source: int,
+    target: int,
+    amount: int,
+    note: str | None,
+    strategy: Strategy,
+) -> dict[str, Any]:
+    """Take the money out of the sender's account now, so it can't be spent while it waits."""
+    before = await conn.fetchrow(_BEFORE, source, target)
+    assert before is not None
+    held = (await _outside_ids(conn))["held"]
+    moved = await _move(conn, source, held, amount, note, strategy=strategy)
+    hold = await conn.fetchval(
+        """
+        INSERT INTO bank.holds (visitor_id, from_account_id, to_account_id, amount, note,
+                                largest_before, paid_before, entry_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id
+        """,
+        visitor, source, target, amount, note, before["largest"], before["times"],
+        moved["entry_id"],
     )  # fmt: skip
+    await audit.record(conn, f"visitor:{visitor}", "hold_payment", f"hold:{hold}", {})
+    return {**moved, "held": True}
+
+
+async def review(conn: Conn, visitor: int, hold: int, decision: Review) -> None:
+    """Send a held payment on, or give it back. Repeating the same decision changes nothing."""
+    await _lock_visitor(conn, visitor)
+    found = await conn.fetchrow(
+        "SELECT * FROM bank.holds WHERE id = $1 AND visitor_id = $2 FOR UPDATE", hold, visitor
+    )
+    if found is None:
+        raise HoldNotFound("held payment not found")
+    status = "approved" if decision == "approve" else "blocked"
+    if found["status"] == status:
+        return
+    if found["status"] != "held":
+        raise HoldDecided(f"This payment was already {found['status']}.")
+    held = (await _outside_ids(conn))["held"]
+    target = found["to_account_id"] if decision == "approve" else found["from_account_id"]
+    moved = await _move(conn, held, target, found["amount"], found["note"])
+    await conn.execute(
+        "UPDATE bank.holds SET status = $2, result_entry_id = $3, decided_at = now() WHERE id = $1",
+        hold,
+        status,
+        moved["entry_id"],
+    )
+    await audit.record(conn, f"visitor:{visitor}", f"{decision}_payment", f"hold:{hold}", {})
 
 
 async def decide(pool: asyncpg.Pool, visitor: int, account_id: int, decision: Decision) -> None:
@@ -366,6 +456,22 @@ def label(customer_kind: str, account_kind: str) -> str:
     return "Business checking" if customer_kind == "business" else "Everyday checking"
 
 
+# Undecided ones first, so the limit can't hide them.
+_HOLDS = """
+SELECT h.id, h.amount, h.note, h.status, h.largest_before, h.paid_before, h.created_at,
+       s.name AS from_name, coalesce(r.name, x.name) AS to_name
+FROM bank.holds h
+JOIN bank.customer_accounts sa ON sa.account_id = h.from_account_id
+JOIN bank.customers s ON s.id = sa.customer_id
+LEFT JOIN bank.customer_accounts ra ON ra.account_id = h.to_account_id
+LEFT JOIN bank.customers r ON r.id = ra.customer_id
+LEFT JOIN bank.outside_accounts x ON x.account_id = h.to_account_id
+WHERE h.visitor_id = $1
+ORDER BY h.status = 'held' DESC, h.id DESC
+LIMIT $2
+"""
+
+
 async def state(pool: asyncpg.Pool, visitor: int) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction(isolation="repeatable_read", readonly=True):
         rows = await conn.fetch(
@@ -386,6 +492,7 @@ async def state(pool: asyncpg.Pool, visitor: int) -> dict[str, Any]:
         decided = await conn.fetch(
             "SELECT account_id, decision FROM bank.decisions WHERE visitor_id = $1", visitor
         )
+        holds = await conn.fetch(_HOLDS, visitor, MAX_HOLDS_SHOWN)
     customers: dict[int, dict[str, Any]] = {}
     for r in rows:
         c = customers.setdefault(
@@ -408,6 +515,8 @@ async def state(pool: asyncpg.Pool, visitor: int) -> dict[str, Any]:
         ],
         "decisions": {str(d["account_id"]): d["decision"] for d in decided},
         "max_customers": MAX_CUSTOMERS,
+        "hold_from": HOLD_FROM,
+        "holds": [{**h, "created_at": h["created_at"].isoformat()} for h in holds],
     }
 
 
@@ -424,14 +533,24 @@ WITH mine AS (
            AS balance
   FROM mine m JOIN ledger.postings p ON p.account_id = m.account_id
 ), named AS (
-  SELECT m.*, e.memo, x.name AS outside, c.id AS other_customer, c.name AS other_name,
+  SELECT m.*, e.memo, x.name AS outside,
+         CASE WHEN h.entry_id = m.entry_id THEN h.status
+              WHEN h.status = 'blocked' THEN 'returned' END AS hold,
+         c.id AS other_customer, c.name AS other_name,
          c.kind AS other_kind, oa.kind AS other_account_kind
   FROM moves m
   JOIN ledger.journal_entries e ON e.id = m.entry_id
   JOIN ledger.postings o ON o.entry_id = m.entry_id AND o.effective_at = m.effective_at
     AND o.account_id <> m.account_id
-  LEFT JOIN bank.outside_accounts x ON x.account_id = o.account_id
-  LEFT JOIN bank.customer_accounts oa ON oa.account_id = o.account_id
+  LEFT JOIN bank.holds h ON h.entry_id = m.entry_id OR h.result_entry_id = m.entry_id
+  -- For a held payment, show the person at the other end instead of the account it waits in.
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN h.id IS NULL THEN o.account_id
+                WHEN h.from_account_id = m.account_id THEN h.to_account_id
+                ELSE h.from_account_id END AS account_id
+  ) other
+  LEFT JOIN bank.outside_accounts x ON x.account_id = other.account_id
+  LEFT JOIN bank.customer_accounts oa ON oa.account_id = other.account_id
   LEFT JOIN bank.customers c ON c.id = oa.customer_id
 )
 SELECT * FROM named
@@ -477,6 +596,7 @@ async def payments(
                 "note": r["memo"],
                 "amount": r["amount"],
                 "balance": r["balance"],
+                "hold": r["hold"],
             }
             for r in page
         ],

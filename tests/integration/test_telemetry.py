@@ -218,6 +218,13 @@ async def test_every_write_is_audited(app_client: httpx.AsyncClient, pool: async
     }.items():
         headers = {"X-Visitor": bank["token"], "Idempotency-Key": new_key()}
         replies[path] = await app_client.post(path, json=body, headers=headers)
+    headers = {"X-Visitor": bank["token"], "Idempotency-Key": new_key()}
+    large = {"from_account_id": first, "to_account_id": second, "amount": bank["hold_from"]}
+    assert (await app_client.post("/bank/payments", json=large, headers=headers)).json()["held"]
+    hold = await pool.fetchval("SELECT id FROM bank.holds")
+    replies["/bank/holds"] = await app_client.post(
+        f"/bank/holds/{hold}", json={"decision": "approve"}, headers=headers
+    )
     for path, r in replies.items():
         assert r.status_code in (200, 201), (path, r.text)
         assert await pool.fetchval(

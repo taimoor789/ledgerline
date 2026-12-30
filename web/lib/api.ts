@@ -13,11 +13,24 @@ export type CustomerKind = "personal" | "business";
 export type Customer = { id: number; name: string; kind: CustomerKind; accounts: Account[] };
 export type Payee = { id: number; name: string; last_four: string };
 export type Decision = "new" | "escalated" | "fine";
+export type Hold = {
+  id: number;
+  from_name: string;
+  to_name: string;
+  amount: number;
+  note: string | null;
+  status: "held" | "approved" | "blocked";
+  largest_before: number;
+  paid_before: number;
+  created_at: string;
+};
 export type Bank = {
   customers: Customer[];
   payees: Payee[];
   decisions: Record<string, Decision>;
   max_customers: number;
+  hold_from: number;
+  holds: Hold[];
 };
 export type Payment = {
   id: number;
@@ -28,6 +41,7 @@ export type Payment = {
   note: string | null;
   amount: number;
   balance: number;
+  hold: "held" | "approved" | "blocked" | "returned" | null;
 };
 export type Page = { items: Payment[]; next_cursor: string | null };
 export type Direction = "all" | "in" | "out";
@@ -151,11 +165,13 @@ export const setRemoved = (token: string, customer: number, removed: boolean) =>
   call<Bank>(`/bank/customers/${customer}/${removed ? "remove" : "restore"}`, { token, body: SAME });
 export const decide = (token: string, account_id: number, decision: Decision) =>
   call<Bank>("/bank/decisions", { token, body: { account_id, decision } });
+export const review = (token: string, hold: number, decision: "approve" | "block") =>
+  call<Bank>(`/bank/holds/${hold}`, { token, body: { decision } });
 export const pay = (
   token: string,
   key: string,
   body: { from_account_id: number; to_account_id: number; amount: number; note: string | null },
-) => call<{ entry_id: number }>("/bank/payments", { token, key, body });
+) => call<{ entry_id: number; held: boolean }>("/bank/payments", { token, key, body });
 
 export function readPayments(
   token: string,

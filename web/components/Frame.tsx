@@ -193,7 +193,9 @@ const STAFF: [string, IconName, string][] = [
 export function StaffFrame({ children }: { children: React.ReactNode }) {
   const path = usePathname().replace(/\/?$/, "/").replace("/staff/case/", "/staff/");
   const { bank } = useBank();
-  const left = demo.cases.filter((c) => (bank?.decisions[c.account_id] ?? "new") === "new").length;
+  const left =
+    demo.cases.filter((c) => (bank?.decisions[c.account_id] ?? "new") === "new").length +
+    (bank?.holds.filter((h) => h.status === "held").length ?? 0);
   return (
     <div className="staff">
       <div className="side">

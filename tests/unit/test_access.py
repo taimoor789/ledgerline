@@ -31,6 +31,7 @@ ALLOWED = {
     ("POST", "/bank/customers/{customer_id}/restore"),
     ("POST", "/bank/payments"),
     ("POST", "/bank/decisions"),
+    ("POST", "/bank/holds/{hold_id}"),
     ("GET", "/health"),
 }
 

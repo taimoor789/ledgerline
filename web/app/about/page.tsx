@@ -24,6 +24,13 @@ export default function Page() {
             <p>Sign in as any customer and pay another one. Then sign in as them to see it arrive.</p>
           </li>
           <li>
+            <h3>Get a payment held</h3>
+            <p>
+              Send $2,000.00 or more to someone else and it waits for approval. Sign in as June Park to approve or
+              block it, then see what happened to the money.
+            </p>
+          </li>
+          <li>
             <h3>Add your own customer</h3>
             <p>
               On the <Link href="/">sign-in page</Link>, choose “Add or remove”. New customers start with

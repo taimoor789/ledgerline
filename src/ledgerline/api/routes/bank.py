@@ -61,6 +61,10 @@ class Decided(_Body):
     decision: Literal["new", "escalated", "fine"]
 
 
+class Reviewed(_Body):
+    decision: Literal["approve", "block"]
+
+
 def _pool(request: Request) -> asyncpg.Pool:
     pool: asyncpg.Pool | None = getattr(request.app.state, "practice", None)
     if pool is None:
@@ -198,4 +202,14 @@ async def send(
 async def decide(body: Decided, request: Request, token: Token = None) -> dict[str, Any]:
     pool, who = await _changing(request, token)
     await practice.decide(pool, who, body.account_id, body.decision)
+    return await practice.state(pool, who)
+
+
+@router.post("/holds/{hold_id}")
+async def review(
+    hold_id: UrlId, body: Reviewed, request: Request, token: Token = None
+) -> dict[str, Any]:
+    pool, who = await _changing(request, token)
+    async with pool.acquire() as conn, conn.transaction():
+        await practice.review(conn, who, hold_id, body.decision)
     return await practice.state(pool, who)

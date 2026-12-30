@@ -12,6 +12,7 @@ from ledgerline.bank.practice import (
     BALANCES,
     CUSTOMERS,
     HISTORY,
+    HOLD_FROM,
     MAX_CUSTOMERS,
     OPENED_DAYS_AGO,
     OUTSIDE,
@@ -75,6 +76,7 @@ def starter() -> dict[str, Any]:
                     "note": note,
                     "amount": signed,
                     "balance": balance[mine],
+                    "hold": None,
                 }
             )
     return {
@@ -86,6 +88,8 @@ def starter() -> dict[str, Any]:
             ],
             "decisions": {},
             "max_customers": MAX_CUSTOMERS,
+            "hold_from": HOLD_FROM,
+            "holds": [],
         },
         "payments": payments[::-1],  # newest first, like the API
     }

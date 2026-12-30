@@ -22,6 +22,7 @@ PUBLIC = tuple(
         ("GET", r"/bank"),
         ("GET", r"/bank/customers/[0-9]+/payments"),
         ("POST", r"/bank/(visitors|customers|payments|decisions)"),
+        ("POST", r"/bank/holds/[0-9]+"),
         ("POST", r"/bank/customers/[0-9]+/(savings|remove|restore)"),
     )
 )

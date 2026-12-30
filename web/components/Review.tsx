@@ -7,14 +7,17 @@ import { useBank } from "@/lib/bank";
 import { reason, TAGS, VERDICTS } from "@/lib/cases";
 import { money } from "@/lib/format";
 import { Title } from "./Frame";
+import { Holds } from "./Holds";
 
 export function Review() {
   const { bank } = useBank();
   return (
     <>
-      <div className="head">
+      <Title>To review</Title>
+      <Holds />
+      <div className="head" style={{ margin: "2.25rem 0 1rem" }}>
         <div>
-          <Title>Money laundering alerts</Title>
+          <h2>Money laundering alerts</h2>
           <p className="soft">
             Our software flagged these business customers for how they moved money in September 2022. It&apos;s
             often wrong, so a person reviews every alert.

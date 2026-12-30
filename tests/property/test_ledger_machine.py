@@ -17,6 +17,7 @@ import pytest
 from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
+    initialize,
     invariant,
     precondition,
     rule,
@@ -141,6 +142,21 @@ def make_machine(db: Db, strategy: Strategy) -> type[RuleBasedStateMachine]:
             if code is not None:
                 assert r.json()["error"]["code"] == code
 
+        # Half the runs start with some history, or random steps rarely build enough of it.
+        @initialize(busy=st.booleans())
+        def start(self, busy: bool) -> None:
+            if not busy:
+                return
+            self.add_account(AccountType.EQUITY, "USD", allow_negative=True)
+            self.add_account(AccountType.LIABILITY, "USD", allow_negative=False)
+            self.add_account(AccountType.LIABILITY, "EUR", allow_negative=False)
+            self.add_account(AccountType.ASSET, "USD", allow_negative=False)
+            world, customer = self.accounts[:2]
+            self.try_transfer(world, customer, 5_000)
+            self.try_transfer(world, customer, 100)
+            self.try_reverse(self.entries[-1])
+            self.try_transfer(customer, world, 5_001)  # one more than they have
+
         @rule(
             account_type=st.sampled_from(
                 [AccountType.LIABILITY, AccountType.EQUITY, AccountType.ASSET]
@@ -149,6 +165,11 @@ def make_machine(db: Db, strategy: Strategy) -> type[RuleBasedStateMachine]:
             allow_negative=st.booleans(),
         )
         def create_account(
+            self, account_type: AccountType, currency: str, allow_negative: bool
+        ) -> None:
+            self.add_account(account_type, currency, allow_negative)
+
+        def add_account(
             self, account_type: AccountType, currency: str, allow_negative: bool
         ) -> None:
             r = self.send(
@@ -167,6 +188,9 @@ def make_machine(db: Db, strategy: Strategy) -> type[RuleBasedStateMachine]:
         @rule(data=st.data(), amount=st.integers(1, 5_000))
         def transfer(self, data: st.DataObject, amount: int) -> None:
             src, dst = data.draw(st.permutations(self.accounts))[:2]
+            self.try_transfer(src, dst, amount)
+
+        def try_transfer(self, src: Acct, dst: Acct, amount: int) -> None:
             r = self.send(
                 "/transfers",
                 {
