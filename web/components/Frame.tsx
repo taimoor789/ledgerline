@@ -11,6 +11,7 @@ import { initials } from "@/lib/format";
 import { resolve } from "@/lib/starter";
 import { tones } from "@/lib/tone";
 import { Icon, type IconName, Mark } from "./Art";
+import { SignOut } from "./Passage";
 
 export const toneOf = (customers: Customer[], id: number) =>
   tones(customers.map((c) => c.name))[customers.findIndex((c) => c.id === id)];
@@ -155,7 +156,7 @@ export function CustomerFrame({
                 <Avatar name={customer.name} color={toneOf(bank!.customers, customer.id)} />
               </>
             )}
-            <Link href="/">Sign out</Link>
+            <SignOut from=".bar" />
           </div>
         </div>
       </header>
@@ -209,9 +210,7 @@ export function StaffFrame({ children }: { children: React.ReactNode }) {
         <div className="me">
           <Avatar name="June Park" color="" />
           <span className="name">June Park</span>
-          <Link className="link" href="/">
-            Sign out
-          </Link>
+          <SignOut from=".side" className="link" />
         </div>
       </div>
       <div>

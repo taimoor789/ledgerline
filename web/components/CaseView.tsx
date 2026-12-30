@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import demo from "@/data/demo.json";
 import { decide, type Decision, type Investigation, investigate } from "@/lib/api";
 import { useBank } from "@/lib/bank";
-import { type Case, reason, TAGS, VERDICTS } from "@/lib/cases";
+import { type Case, pattern, reason, TAGS, VERDICTS } from "@/lib/cases";
 import { labels, nameAccounts } from "@/lib/format";
 import { useCall } from "@/lib/useCall";
 import { Icon } from "./Art";
@@ -47,7 +47,9 @@ function View({ found }: { found: Case }) {
         <Title>{found.holder}</Title>
         <span className={`tag ${TAGS[decision]}`}>{VERDICTS[decision]}</span>
       </div>
-      <p className="why">{reason(found)}.</p>
+      <p className="why">
+        {reason(found)}. {pattern(found)}
+      </p>
       <section className="panel">
         <h2>Where the money went</h2>
         {status === "failed" ? (
@@ -129,6 +131,10 @@ function Decide({ account, decision }: { account: number; decision: Decision }) 
   return (
     <section className="panel">
       <h2>Your decision</h2>
+      <p className="soft small" style={{ marginBottom: ".9rem" }}>
+        Escalate if you can&apos;t explain the payments. A senior investigator would then decide whether to report it to
+        the authorities.
+      </p>
       <div aria-live="polite">
         {decision === "new" ? (
           <div className="actions">

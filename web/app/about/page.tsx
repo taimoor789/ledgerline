@@ -34,8 +34,8 @@ export default function Page() {
             <h3>Review a suspicious account</h3>
             <p>
               Sign in as June Park and open{" "}
-              <Link href={`/staff/case/?account=${example.account_id}`}>{example.holder}</Link>. Follow the
-              money on the map, then decide what to do.
+              <Link href={`/staff/case/?account=${example.account_id}`}>{example.holder}</Link>. Watch
+              the money move on the map, then decide what to do.
             </p>
           </li>
           <li>

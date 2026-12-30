@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 
+import { PassageProvider } from "@/components/Passage";
 import { BankProvider } from "@/lib/bank";
 import "./globals.css";
 
@@ -18,7 +19,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <a className="skip" href="#main">
           Skip to content
         </a>
-        <BankProvider>{children}</BankProvider>
+        <BankProvider>
+          <PassageProvider>{children}</PassageProvider>
+        </BankProvider>
       </body>
     </html>
   );

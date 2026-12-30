@@ -149,3 +149,32 @@ pre { background: var(--bg); border-radius: 8px; padding: .9rem 1rem; overflow-x
 .answer { font-size: 1.125rem; white-space: pre-line; } .panel .table { margin-top: 1rem; } .scroll { overflow-x: auto; }
 .accts > div { display: grid; } .acct.add { width: 100%; } .chips .btn[aria-pressed="true"] { background: var(--petrol); border-color: var(--petrol); color: #fff; }
 .rank li { flex-wrap: wrap; }
+
+/* signing in and out */
+.passage { position: fixed; inset: 0; z-index: 20; background: var(--petrol); color: #fff; display: grid; place-items: center; }
+.passage.plum { background: var(--plum); } .passage.ochre { background: var(--ochre); } .passage.moss { background: var(--moss); } .passage.rust { background: var(--rust); } .passage.indigo { background: var(--indigo); } .passage.ink { background: var(--ink); }
+.passage svg.g { position: absolute; inset: 0; width: 100%; height: 100%; mask-image: radial-gradient(ellipse min(48vw, 30rem) 9rem at center, transparent 45%, #000); }
+.passage p { position: relative; font-size: clamp(2rem, 5vw, 3.25rem); font-weight: 600; letter-spacing: -.025em; padding: 0 1.5rem; text-align: center; animation: greet .4s .2s var(--ease) both; transition: opacity .15s; } .passage.leaving p { opacity: 0; }
+@keyframes greet { from { opacity: 0; transform: translateY(.5rem); } }
+
+/* money moving */
+.travel { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.5rem; } .av.on { background: #fff; color: var(--petrol); }
+.path { position: relative; flex: 1; height: 2px; background: #ffffff66; } .coin { position: absolute; top: 50%; left: 100%; translate: -100% -50%; background: #fff; color: var(--petrol); font-weight: 600; font-size: .875rem; padding: .2rem .65rem; border-radius: 99px; white-space: nowrap; }
+.player { display: flex; align-items: center; gap: 1rem; margin: .9rem 0; } .player input { flex: 1; min-width: 4rem; } .player .btn { min-width: 8.75rem; } .player .when { min-width: 7rem; } .player .when > * { display: block; }
+.map circle { fill: var(--petrol); }
+
+/* two sets of books */
+.zip { margin-top: 1.1rem; display: grid; gap: .4rem; } .zip > div { display: flex; gap: 2px; height: 5rem; }
+.zip > div > span { flex: 1; min-width: 0; max-width: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; } .zip i { display: block; height: 1.5rem; border-radius: 2px; background: var(--bad); }
+.zip .moving i { background: #7f9599; } .zip i.none { background: none; border: 1px dashed currentColor; color: var(--bad); } .zip .moving i.none { color: #7f9599; }
+.zip .good i { background: var(--good); height: 2.45rem; }
+.pairs { display: grid; gap: 1.25rem; margin-bottom: 1.25rem; } .pair { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1.1rem 1.35rem; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: .5rem 0 .75rem; } .side-of { background: var(--bg); border-radius: 8px; padding: .7rem .9rem; display: flex; flex-direction: column; overflow-wrap: anywhere; } .side-of strong { font-size: 1.125rem; } .side-of.none { background: none; border: 1px dashed #93a7ab; }
+details.panel { border: 1px solid var(--line); margin: 0; padding: 1.1rem 1.35rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .coin { animation: cross 1s .25s var(--ease) both; } @keyframes cross { from { left: 0; translate: 0 -50%; } }
+  .tx.arrive { animation: arrive .7s .35s var(--ease) both; } @keyframes arrive { from { opacity: 0; transform: translateY(-1.25rem); background: var(--good-bg); } 60% { background: var(--good-bg); } }
+  .zip .good i { animation: close .45s var(--at) var(--ease) both; } @keyframes close { from { height: 1.5rem; background: #b9c8ca; } }
+  .zip .bad i:not(.none) { animation: spot .4s var(--at) both; } @keyframes spot { from { background: #b9c8ca; } }
+}
+@media (max-width: 860px) { .player { flex-wrap: wrap; } .player input { order: 3; flex-basis: 100%; } }

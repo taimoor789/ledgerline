@@ -2,13 +2,15 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
-import { type Account, type Customer, type Direction, type Page, readPayments } from "@/lib/api";
+import { type Account, type Customer, type Direction, type Page, type Payment, readPayments } from "@/lib/api";
 import { useBank } from "@/lib/bank";
 import { clock, relativeDay, usd } from "@/lib/format";
 import { keepPage, lastPage } from "@/lib/saved";
-import { resolve, starterPage } from "@/lib/starter";
+import { resolve, STARTER, starterPage } from "@/lib/starter";
 import { useCall } from "@/lib/useCall";
 import { Avatar, ending, Problem, Wait } from "./Frame";
+
+const same = (p: Payment) => `${Date.parse(p.at)}:${p.amount}:${p.balance}:${p.name}`;
 
 export function Payments({
   customer,
@@ -32,15 +34,16 @@ export function Payments({
   const kind = account?.kind;
   const plain = !search && direction === "all";
   const saveAs = `${customer.id}:${accountId ?? "all"}:${limit}`;
-  // What we can show before the API answers.
+  // What we can show before the API answers. A starting customer's history always begins the same way.
+  const first = STARTER.customers.some((c) => resolve(bank!, c.id) === customer.id);
   const instant = useMemo(
     () =>
       untouched
         ? starterPage({ customer: customer.name, kind }, { direction, search, limit })
         : token && plain
-          ? lastPage(token, saveAs)
+          ? (lastPage(token, saveAs) ?? (first ? starterPage({ customer: customer.name, kind }, { direction, search, limit }) : undefined))
           : undefined,
-    [untouched, customer.name, kind, direction, search, limit, token, plain, saveAs],
+    [untouched, first, customer.name, kind, direction, search, limit, token, plain, saveAs],
   );
   const load = useCallback(
     (before?: Page) =>
@@ -71,6 +74,9 @@ export function Payments({
           : "No payments yet. Money you send or receive will show up here."}
       </p>
     );
+  // Payments that weren't here last time slide in.
+  const known = instant && plain ? new Set(instant.items.map(same)) : null;
+  const newest = known && loaded ? loaded.items.findIndex((p) => known.has(same(p))) : 0;
   const days = data.items.map((p) => relativeDay(p.at));
   return (
     <>
@@ -81,7 +87,7 @@ export function Payments({
             {days[i] !== days[i - 1] && <h3 className="day">{days[i]}</h3>}
             <button
               type="button"
-              className="tx"
+              className={`tx ${i < newest ? "arrive" : ""}`}
               aria-expanded={open === p.id}
               onClick={() => setOpen(open === p.id ? null : p.id)}
             >

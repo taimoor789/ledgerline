@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Edge } from "./api.ts";
 import { cell, initials, labels, money, nameAccounts, parseCents, relativeDay, table, usd } from "./format.ts";
-import { layout, overview } from "./graph.ts";
+import { layout, moments, overview } from "./graph.ts";
 import { resolve, STARTER, starterPage } from "./starter.ts";
 import { tones } from "./tone.ts";
 
@@ -148,4 +148,13 @@ test("starting payments can be filtered and searched", () => {
   assert.equal(starterPage({ customer: "Maya Okafor" }, { ...all, limit: 7 }).items.length, 7);
   assert.ok(starterPage({ customer: "Maya Okafor" }, { ...all, direction: "in" }).items.every((p) => p.amount > 0));
   assert.deepEqual(starterPage({ customer: "Maya Okafor", kind: "checking" }, { ...all, search: "RENT" }).items.map((p) => p.amount), [-165000]);
+});
+
+test("playback counts every drawn payment, in order and inside the period", () => {
+  const at = (day: string, from: number, to: number) => ({ ...pay(from, to), occurred_at: `2022-09-${day}T00:00:00Z` });
+  const edges = [at("06", 1, 3), at("01", 2, 1), at("10", 1, 3), at("03", 3, 1)];
+  const { links, drawnAs } = overview(1, edges, []);
+  const got = moments(edges, links, drawnAs, "2022-09-11T00:00:00Z", 10);
+  assert.deepEqual(got.map((m) => m.at), [0, 0.5, 0.9]);
+  assert.equal(got.length, links.reduce((n, l) => n + l.payments, 0));
 });

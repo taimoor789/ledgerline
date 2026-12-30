@@ -59,7 +59,7 @@ export function overview(
   edges: Edge[],
   ranking: number[],
   most = 5,
-): { nodes: Shown[]; links: Link[] } {
+): { nodes: Shown[]; links: Link[]; drawnAs: Map<number, number> } {
   const all = layout(start, edges);
   const near = all.nodes.filter((n) => Math.abs(n.column) <= 2);
   const rank = (id: number) => (ranking.includes(id) ? ranking.indexOf(id) : Infinity);
@@ -92,5 +92,21 @@ export function overview(
     for (const [c, minor] of Object.entries(l.totals)) link.totals[c] = (link.totals[c] ?? 0) + minor;
     links.set(key, link);
   }
-  return { nodes, links: [...links.values()] };
+  return { nodes, links: [...links.values()], drawnAs };
+}
+
+export type Moment = { at: number; link: string };
+
+// Every drawn payment in the order it happened, with its time as a share (0 to 1) of the period.
+export function moments(edges: Edge[], links: Link[], drawnAs: Map<number, number>, until: string, days: number): Moment[] {
+  const drawn = new Set(links.map((l) => `${l.from}>${l.to}`));
+  const length = days * 86_400_000;
+  const start = Date.parse(until) - length;
+  return edges
+    .map((e) => ({
+      at: (Date.parse(e.occurred_at) - start) / length,
+      link: `${drawnAs.get(e.from_account_id)}>${drawnAs.get(e.to_account_id)}`,
+    }))
+    .filter((m) => drawn.has(m.link))
+    .sort((a, b) => a.at - b.at);
 }

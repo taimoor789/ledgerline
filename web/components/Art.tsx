@@ -7,6 +7,8 @@ const ICONS = {
   plus: "M12 5v14M5 12h14",
   flag: "M6 21V4h11l-2 4 2 4H6",
   check: "M5 4h14v16H5zM8.5 12l2.5 2.5 4.5-5",
+  play: "M7 4.5v15l12-7.5z",
+  pause: "M8 5v14M16 5v14",
   chat: "M4 5h16v11H11l-4 4v-4H4z",
 };
 export type IconName = keyof typeof ICONS;

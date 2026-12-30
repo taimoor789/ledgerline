@@ -8,8 +8,9 @@ import { ApiError, type Customer, pay } from "@/lib/api";
 import { useBank } from "@/lib/bank";
 import { parseCents, usd } from "@/lib/format";
 import { resolve } from "@/lib/starter";
+import { Amount } from "./Amount";
 import { Engraving } from "./Art";
-import { CustomerFrame, ending, Problem, Slow, Title } from "./Frame";
+import { Avatar, CustomerFrame, ending, Problem, Slow, Title } from "./Frame";
 
 export function Send() {
   const query = useSearchParams();
@@ -74,6 +75,13 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
       <div className="narrow">
         <div className="done">
           <Engraving seed={`sent${step.reference}`} lines={30} strength={0.4} />
+          <div className="travel" aria-hidden="true">
+            <Avatar name={customer.name} color="on" />
+            <span className="path">
+              <span className="coin">{usd(cents!)}</span>
+            </span>
+            <Avatar name={target ?? ""} color="on" />
+          </div>
           <Title>Sent to {target}</Title>
           <div className="review">{usd(cents!)}</div>
         </div>
@@ -81,7 +89,9 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
           <dl className="facts">
             {summary}
             <dt>New balance</dt>
-            <dd>{usd(source.balance)}</dd>
+            <dd>
+              <Amount name={`${customer.name}:${source.kind}`} cents={source.balance} />
+            </dd>
             {note.trim() && (
               <>
                 <dt>Note</dt>

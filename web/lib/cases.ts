@@ -11,5 +11,10 @@ export function reason(c: Case): string {
   return `Deals directly with ${c.hub}, which ${pattern}`;
 }
 
+export const pattern = (c: Case) =>
+  c.paid_by
+    ? "Collecting money from many accounts and passing it on is a common way to hide where it came from."
+    : "Splitting money across many accounts is a common way to make it hard to follow.";
+
 export const VERDICTS = { new: "New", escalated: "Escalated", fine: "Looks fine" } as const;
 export const TAGS = { new: "warn", escalated: "bad", fine: "good" } as const;

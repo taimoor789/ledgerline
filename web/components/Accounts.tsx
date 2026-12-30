@@ -6,9 +6,9 @@ import { useRef, useState } from "react";
 
 import { addSavings, ApiError, type Customer } from "@/lib/api";
 import { useBank } from "@/lib/bank";
-import { usd } from "@/lib/format";
 import { resolve } from "@/lib/starter";
 import { nextTone } from "@/lib/tone";
+import { Amount } from "./Amount";
 import { Engraving, Icon } from "./Art";
 import { Avatar, CustomerFrame, Ending, Problem, Slow, Title, toneOf } from "./Frame";
 import { Payments } from "./Payments";
@@ -34,7 +34,9 @@ function Overview({ customer }: { customer: Customer }) {
     <>
       <div className="head">
         <div>
-          <Title>{usd(total)}</Title>
+          <Title>
+            <Amount name={`${customer.name}:total`} cents={total} />
+          </Title>
           <p className="soft">
             {customer.accounts.length > 1 ? `Total across ${customer.accounts.length} accounts` : "In your account"}
           </p>
@@ -52,7 +54,9 @@ function Overview({ customer }: { customer: Customer }) {
               <strong>{a.label}</strong>
               <span className="small"><Ending of={a.last_four} /></span>
             </span>
-            <span className="bal">{usd(a.balance)}</span>
+            <span className="bal">
+              <Amount name={`${customer.name}:${a.kind}`} cents={a.balance} />
+            </span>
           </Link>
         ))}
         {customer.accounts.every((a) => a.kind !== "savings") && <AddSavings customer={customer} />}

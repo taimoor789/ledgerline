@@ -9,11 +9,13 @@ import { useBank } from "@/lib/bank";
 import { resolve } from "@/lib/starter";
 import { Engraving, Icon } from "./Art";
 import { Avatar, Brand, Problem, Slow, toneOf, Wait } from "./Frame";
+import { usePassage } from "./Passage";
 
 const described = (kind: string) => (kind === "business" ? "Business customer" : "Personal customer");
 
 export function Door() {
   const router = useRouter();
+  const go = usePassage();
   const { status, bank, error, open, refresh, update } = useBank();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -32,10 +34,14 @@ export function Door() {
   };
   // The real bank opens in the background. If that fails, the first change says so.
   const start = () => void open().catch(() => {});
-  const signIn = (id: number) => {
+  const signIn = (c: Customer) => {
     start();
-    router.push(`/accounts/?customer=${id}`);
+    const words = `Hello, ${c.kind === "personal" ? c.name.split(" ")[0] : c.name}`;
+    const color = toneOf(bank!.customers, c.id);
+    go({ href: `/accounts/?customer=${c.id}`, from: ".door .art", to: ".acct", color, words });
   };
+  const signInStaff = () =>
+    go({ href: "/staff/", from: ".door .art", to: ".side", color: "ink", words: "Hello, June" });
   const change = (customer: Customer, away: boolean) =>
     attempt(customer.name, async () => {
       const { token, bank } = await open();
@@ -100,7 +106,7 @@ export function Door() {
                 </button>
               </div>
             ) : (
-              <button key={c.id} type="button" onClick={() => signIn(c.id)}>
+              <button key={c.id} type="button" onClick={() => signIn(c)}>
                 {row(c.name, c.kind, toneOf(bank.customers, c.id))}
                 <Icon name="next" />
               </button>
@@ -134,7 +140,7 @@ export function Door() {
         <h2>Sign in as bank staff</h2>
         <p className="soft">Review suspicious accounts and check the books.</p>
         <div className="people">
-          <button type="button" onClick={() => router.push("/staff/")}>
+          <button type="button" onClick={signInStaff}>
             <Avatar name="June Park" color="ink" />
             <span className="grow">
               <strong>June Park</strong>

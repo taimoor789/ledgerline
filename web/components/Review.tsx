@@ -14,10 +14,10 @@ export function Review() {
     <>
       <div className="head">
         <div>
-          <Title>Accounts to review</Title>
+          <Title>Money laundering alerts</Title>
           <p className="soft">
-            Flagged by an automatic check of September 2022 payments. The check is often wrong, so a
-            person decides every case.
+            Our software flagged these business customers for how they moved money in September 2022. It&apos;s
+            often wrong, so a person reviews every alert.
           </p>
         </div>
       </div>
