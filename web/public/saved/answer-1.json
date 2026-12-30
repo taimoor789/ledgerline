@@ -1,0 +1,1 @@
+{"outcome":"answered","answer":"The three currencies with the most payments were USD with 41,034, EUR with 28,417, and JPY with 5,456.","columns":["currency","payment_count"],"rows":[["USD",41034],["EUR",28417],["JPY",5456]],"row_count":3,"truncated":false,"error":null}

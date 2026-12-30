@@ -1,31 +1,47 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
-import { type Customer, type Direction, type Page, readPayments } from "@/lib/api";
+import { type Account, type Customer, type Direction, type Page, readPayments } from "@/lib/api";
 import { useBank } from "@/lib/bank";
 import { clock, relativeDay, usd } from "@/lib/format";
+import { keepPage, lastPage } from "@/lib/saved";
+import { resolve, starterPage } from "@/lib/starter";
 import { useCall } from "@/lib/useCall";
-import { Avatar, Problem, Wait } from "./Frame";
+import { Avatar, ending, Problem, Wait } from "./Frame";
 
 export function Payments({
   customer,
-  accountId,
+  account,
   direction = "all",
   search = "",
   limit = 50,
   more = false,
 }: {
   customer: Customer;
-  accountId?: number;
+  account?: Account;
   direction?: Direction;
   search?: string;
   limit?: number;
   more?: boolean;
 }) {
-  const { token } = useBank();
-  const { status, data, error, run } = useCall<Page>();
+  const { bank, token, untouched } = useBank();
+  const { status, data: loaded, error, run } = useCall<Page>();
   const [open, setOpen] = useState<number | null>(null);
+  const accountId = account?.id;
+  const kind = account?.kind;
+  const plain = !search && direction === "all";
+  const saveAs = `${customer.id}:${accountId ?? "all"}:${limit}`;
+  // What we can show before the API answers.
+  const instant = useMemo(
+    () =>
+      untouched
+        ? starterPage({ customer: customer.name, kind }, { direction, search, limit })
+        : token && plain
+          ? lastPage(token, saveAs)
+          : undefined,
+    [untouched, customer.name, kind, direction, search, limit, token, plain, saveAs],
+  );
   const load = useCallback(
     (before?: Page) =>
       run(async (signal) => {
@@ -37,13 +53,15 @@ export function Payments({
           cursor: before?.next_cursor ?? undefined,
         };
         const page = await readPayments(token!, customer.id, query, signal);
+        if (plain && !before) keepPage(token!, saveAs, page);
         return before ? { ...page, items: [...before.items, ...page.items] } : page;
       }, before),
-    [run, token, customer.id, accountId, direction, search, limit],
+    [run, token, customer.id, accountId, direction, search, limit, plain, saveAs],
   );
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (token) void load();
+  }, [token, load]);
+  const data = loaded ?? instant;
   if (!data) return status === "failed" ? <Problem retry={() => void load()}>{error}</Problem> : <Wait />;
   if (data.items.length === 0)
     return (
@@ -57,7 +75,7 @@ export function Payments({
   return (
     <>
       {data.items.map((p, i) => {
-        const account = customer.accounts.find((a) => a.id === p.account_id);
+        const from = customer.accounts.find((a) => a.id === resolve(bank!, p.account_id));
         return (
           <Fragment key={p.id}>
             {days[i] !== days[i - 1] && <h3 className="day">{days[i]}</h3>}
@@ -85,12 +103,12 @@ export function Payments({
                   </dd>
                   <dt>Account</dt>
                   <dd>
-                    {account?.label}, ending {account?.last_four}
+                    {from?.label}, {ending(from?.last_four ?? "")}
                   </dd>
                   <dt>Balance after</dt>
                   <dd>{usd(p.balance)}</dd>
                   <dt>Reference</dt>
-                  <dd>LL-{p.entry_id}</dd>
+                  <dd>{p.entry_id ? `LL-${p.entry_id}` : "Ready in a moment"}</dd>
                 </dl>
               </div>
             )}

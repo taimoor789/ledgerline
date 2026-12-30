@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import type { Account, Customer, Direction } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { Icon } from "./Art";
-import { CustomerFrame, Title } from "./Frame";
+import { CustomerFrame, Ending, Title } from "./Frame";
 import { Payments } from "./Payments";
 
 const SHOW: [Direction, string][] = [
@@ -19,8 +19,10 @@ const SHOW: [Direction, string][] = [
 export function OneAccount() {
   const id = Number(useSearchParams().get("id"));
   return (
-    <CustomerFrame tab="home" find={(all) => all.find((c) => c.accounts.some((a) => a.id === id))}>
-      {(customer) => <View key={id} customer={customer} account={customer.accounts.find((a) => a.id === id)!} />}
+    <CustomerFrame tab="home" find={(all, real) => all.find((c) => c.accounts.some((a) => a.id === real(id)))}>
+      {(customer, real) => (
+        <View key={id} customer={customer} account={customer.accounts.find((a) => a.id === real(id))!} />
+      )}
     </CustomerFrame>
   );
 }
@@ -42,7 +44,7 @@ function View({ customer, account }: { customer: Customer; account: Account }) {
       <div className="head">
         <div>
           <Title>{account.label}</Title>
-          <p className="soft">Ending {account.last_four}</p>
+          <p className="soft"><Ending of={account.last_four} /></p>
         </div>
         <div className="num">
           <div className="review" style={{ margin: 0 }}>
@@ -69,7 +71,7 @@ function View({ customer, account }: { customer: Customer; account: Account }) {
             ))}
           </div>
         </div>
-        <Payments customer={customer} accountId={account.id} direction={direction} search={search} more />
+        <Payments customer={customer} account={account} direction={direction} search={search} more />
       </section>
     </>
   );

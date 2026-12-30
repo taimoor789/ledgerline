@@ -1,3 +1,5 @@
+import questions from "@/data/questions.json";
+
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type Account = {
@@ -166,15 +168,29 @@ export function readPayments(
   return call<Page>(`/bank/customers/${customer}/payments?${q}`, { token, signal });
 }
 
-export const ask = (question: string, signal: AbortSignal) =>
-  call<Answer>("/agent/ask", { body: { question }, signal });
+// Results that never change ship with the site (see save.mjs), so they don't wait for the API.
+async function saved<T>(name: string, signal: AbortSignal, live: () => Promise<T>): Promise<T> {
+  const file = await fetch(`/saved/${name}.json`, { signal }).catch(() => null);
+  if (file?.ok) return file.json();
+  signal.throwIfAborted();
+  return live();
+}
+
+export function ask(question: string, signal: AbortSignal) {
+  const live = () => call<Answer>("/agent/ask", { body: { question }, signal });
+  const example = questions.indexOf(question);
+  return example < 0 ? live() : saved(`answer-${example}`, signal, live);
+}
 
 export const investigate = (
   account_id: number,
   until: string,
   days: number,
   signal: AbortSignal,
-) => call<Investigation>("/agent/investigate", { body: { account_id, until, days }, signal });
+) =>
+  saved(`case-${account_id}`, signal, () =>
+    call<Investigation>("/agent/investigate", { body: { account_id, until, days }, signal }),
+  );
 
 export const reconciliation = (id: number, signal: AbortSignal) =>
-  call<Reconciliation>(`/reconciliations/${id}`, { signal });
+  saved(`statement-${id}`, signal, () => call<Reconciliation>(`/reconciliations/${id}`, { signal }));

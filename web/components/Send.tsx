@@ -7,15 +7,16 @@ import { useRef, useState } from "react";
 import { ApiError, type Customer, pay } from "@/lib/api";
 import { useBank } from "@/lib/bank";
 import { parseCents, usd } from "@/lib/format";
+import { resolve } from "@/lib/starter";
 import { Engraving } from "./Art";
-import { CustomerFrame, Problem, Title } from "./Frame";
+import { CustomerFrame, ending, Problem, Slow, Title } from "./Frame";
 
 export function Send() {
   const query = useSearchParams();
   const id = Number(query.get("customer"));
   const to = Number(query.get("to")) || null;
   return (
-    <CustomerFrame tab="send" find={(all) => all.find((c) => c.id === id)}>
+    <CustomerFrame tab="send" find={(all, real) => all.find((c) => c.id === real(id))}>
       {(customer) => <Steps key={`${id}:${to}`} customer={customer} first={to} />}
     </CustomerFrame>
   );
@@ -24,9 +25,12 @@ export function Send() {
 type Step = { name: "form" } | { name: "review"; key: string } | { name: "done"; reference: number };
 
 function Steps({ customer, first }: { customer: Customer; first: number | null }) {
-  const { bank, token, refresh } = useBank();
-  const [from, setFrom] = useState(customer.accounts[0].id);
-  const [to, setTo] = useState<number | null>(first);
+  const { bank, open, refresh } = useBank();
+  const [pickedFrom, setFrom] = useState(customer.accounts[0].id);
+  const [pickedTo, setTo] = useState<number | null>(first);
+  // The real bank can arrive while someone is filling this in.
+  const from = resolve(bank!, pickedFrom);
+  const to = pickedTo && resolve(bank!, pickedTo);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
@@ -60,7 +64,7 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
     <>
       <dt>From</dt>
       <dd>
-        {source.label}, ending {source.last_four}
+        {source.label}, {ending(source.last_four)}
       </dd>
     </>
   );
@@ -113,10 +117,16 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
     const confirm = async () => {
       setBusy(true);
       setProblem(null);
-      const body = { from_account_id: source.id, to_account_id: to!, amount: cents!, note: note.trim() || null };
       try {
+        const { token, bank: real } = await open();
+        const body = {
+          from_account_id: resolve(real, source.id),
+          to_account_id: resolve(real, to!),
+          amount: cents!,
+          note: note.trim() || null,
+        };
         // The key stays the same if the reply gets lost, so trying again can't pay twice.
-        const sent = await pay(token!, step.key, body);
+        const sent = await pay(token, step.key, body);
         await refresh();
         setStep({ name: "done", reference: sent.entry_id });
       } catch (e) {
@@ -148,6 +158,7 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
             )}
           </dl>
         </section>
+        {busy && <Slow>The bank is waking up. Your payment goes through as soon as it&apos;s ready.</Slow>}
         {problem && <Problem>{problem}</Problem>}
         <div className="actions" style={{ marginTop: "1.25rem" }}>
           <button type="button" className="btn main" disabled={busy} onClick={() => void confirm()}>
@@ -217,7 +228,7 @@ function Steps({ customer, first }: { customer: Customer; first: number | null }
             <optgroup label="People and businesses">
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}, ending {p.last_four}
+                  {p.name}, {ending(p.last_four)}
                 </option>
               ))}
             </optgroup>

@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import { addCustomer, ApiError, type CustomerKind } from "@/lib/api";
 import { useBank } from "@/lib/bank";
-import { Problem, Title } from "./Frame";
+import { Problem, Slow, Title } from "./Frame";
 
 export function NewCustomer() {
   const router = useRouter();
@@ -92,6 +92,7 @@ export function NewCustomer() {
         <button className="btn main" disabled={busy}>
           {busy ? "Adding" : "Add customer"}
         </button>
+        {busy && <Slow>The bank is waking up. This saves as soon as it&apos;s ready.</Slow>}
       </form>
     </div>
   );

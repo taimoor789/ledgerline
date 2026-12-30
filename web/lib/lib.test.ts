@@ -4,6 +4,8 @@ import { test } from "node:test";
 import type { Edge } from "./api.ts";
 import { cell, initials, labels, money, nameAccounts, parseCents, relativeDay, table, usd } from "./format.ts";
 import { layout, overview } from "./graph.ts";
+import { resolve, STARTER, starterPage } from "./starter.ts";
+import { tones } from "./tone.ts";
 
 const pay = (from: number, to: number, sent = 100): Edge => ({
   depth: 1,
@@ -115,4 +117,35 @@ test("repeat payments are added up, and no two accounts share a place", () => {
   const { nodes, links } = layout(1, [pay(1, 2, 100), pay(1, 2, 250), pay(1, 3), pay(8, 9)]);
   assert.deepEqual(links[0], { from: 1, to: 2, payments: 2, totals: { USD: 350 } });
   assert.equal(new Set(nodes.map((n) => `${n.column}:${n.row}`)).size, nodes.length);
+});
+
+test("customers on screen never share a color", () => {
+  const names = STARTER.customers.map((c) => c.name);
+  for (const all of [names, [...names, "Maya Okafor", "Zoë", "Ali"], Array(6).fill("Same")])
+    assert.equal(new Set(tones(all)).size, all.length);
+  assert.equal(tones(Array(7).fill("Same")).length, 7);
+});
+
+test("links made before the bank opened lead to the real accounts", () => {
+  let next = 500;
+  const real = structuredClone(STARTER);
+  for (const c of real.customers) {
+    c.id = next++;
+    for (const a of c.accounts) a.id = next++;
+  }
+  for (const p of real.payees) p.id = next++;
+  const ids = (b: typeof real) => [...b.customers.flatMap((c) => [c.id, ...c.accounts.map((a) => a.id)]), ...b.payees.map((p) => p.id)];
+  assert.deepEqual(ids(STARTER).map((id) => resolve(real, id)), ids(real));
+  assert.deepEqual(ids(real).map((id) => resolve(real, id)), ids(real));
+  assert.equal(resolve(STARTER, -1), -1);
+});
+
+test("starting payments can be filtered and searched", () => {
+  const all = { direction: "all", search: "", limit: 50 } as const;
+  const maya = starterPage({ customer: "Maya Okafor" }, all, new Date("2026-03-01T12:00:00Z"));
+  assert.equal(maya.items[0].name, "Corner Bakery");
+  assert.equal(maya.items[0].at, "2026-02-28T09:12:00.000Z");
+  assert.equal(starterPage({ customer: "Maya Okafor" }, { ...all, limit: 7 }).items.length, 7);
+  assert.ok(starterPage({ customer: "Maya Okafor" }, { ...all, direction: "in" }).items.every((p) => p.amount > 0));
+  assert.deepEqual(starterPage({ customer: "Maya Okafor", kind: "checking" }, { ...all, search: "RENT" }).items.map((p) => p.amount), [-165000]);
 });

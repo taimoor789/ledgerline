@@ -6,21 +6,15 @@ import { useState } from "react";
 
 import { type Customer, setRemoved } from "@/lib/api";
 import { useBank } from "@/lib/bank";
+import { resolve } from "@/lib/starter";
 import { Engraving, Icon } from "./Art";
-import { Avatar, Brand, Problem, tone, Wait } from "./Frame";
-
-// Shown before this browser has a bank of its own. The API opens each bank with these three.
-const STARTERS = [
-  { name: "Maya Okafor", kind: "personal" },
-  { name: "Tomás Reyes", kind: "personal" },
-  { name: "Northgate Cycles", kind: "business" },
-] as const;
+import { Avatar, Brand, Problem, Slow, toneOf, Wait } from "./Frame";
 
 const described = (kind: string) => (kind === "business" ? "Business customer" : "Personal customer");
 
 export function Door() {
   const router = useRouter();
-  const { status, bank, token, error, open, refresh, update } = useBank();
+  const { status, bank, error, open, refresh, update } = useBank();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [removed, setGone] = useState<Customer | null>(null);
@@ -36,29 +30,31 @@ export function Door() {
     }
     setBusy(null);
   };
-  const signIn = (name: string) =>
-    attempt(name, async () => {
-      const made = await open();
-      router.push(`/accounts/?customer=${made.bank.customers.find((c) => c.name === name)!.id}`);
-    });
+  // The real bank opens in the background. If that fails, the first change says so.
+  const start = () => void open().catch(() => {});
+  const signIn = (id: number) => {
+    start();
+    router.push(`/accounts/?customer=${id}`);
+  };
   const change = (customer: Customer, away: boolean) =>
     attempt(customer.name, async () => {
-      update(await setRemoved(token!, customer.id, away));
-      setGone(away ? customer : null);
+      const { token, bank } = await open();
+      const id = resolve(bank, customer.id);
+      update(token, await setRemoved(token, id, away));
+      setGone(away ? { ...customer, id } : null);
     });
-  const manage = () =>
-    attempt("manage", async () => {
-      if (!editing) await open();
-      setGone(null);
-      setEditing(!editing);
-    });
+  const manage = () => {
+    if (!editing) start();
+    setGone(null);
+    setEditing(!editing);
+  };
 
   const row = (name: string, kind: string, color: string) => (
     <>
       <Avatar name={name} color={color} />
       <span className="grow">
         <strong>{name}</strong>
-        <span className="soft small">{busy === name ? "Opening" : described(kind)}</span>
+        <span className="soft small">{busy === name ? "Saving" : described(kind)}</span>
       </span>
     </>
   );
@@ -79,7 +75,7 @@ export function Door() {
       <div className="who">
         <div className="row-head">
           <h2>Sign in as a customer</h2>
-          {(status === "ready" || status === "none") && (
+          {status === "ready" && (
             <button type="button" className="link" disabled={busy !== null} onClick={manage}>
               {editing ? "Done" : "Add or remove"}
             </button>
@@ -89,17 +85,10 @@ export function Door() {
         <div className="people" aria-busy={busy !== null}>
           {status === "loading" && <Wait />}
           {status === "failed" && <Problem retry={() => void refresh()}>{error}</Problem>}
-          {status === "none" &&
-            STARTERS.map((s) => (
-              <button key={s.name} type="button" disabled={busy !== null} onClick={() => signIn(s.name)}>
-                {row(s.name, s.kind, tone(s.name))}
-                <Icon name="next" />
-              </button>
-            ))}
           {bank?.customers.map((c) =>
             editing ? (
               <div key={c.id} className="person">
-                {row(c.name, c.kind, tone(c.name))}
+                {row(c.name, c.kind, toneOf(bank.customers, c.id))}
                 <button
                   type="button"
                   className="btn"
@@ -111,8 +100,8 @@ export function Door() {
                 </button>
               </div>
             ) : (
-              <button key={c.id} type="button" onClick={() => router.push(`/accounts/?customer=${c.id}`)}>
-                {row(c.name, c.kind, tone(c.name))}
+              <button key={c.id} type="button" onClick={() => signIn(c.id)}>
+                {row(c.name, c.kind, toneOf(bank.customers, c.id))}
                 <Icon name="next" />
               </button>
             ),
@@ -141,6 +130,7 @@ export function Door() {
               <p className="empty">You can have {bank.max_customers} customers. Remove one to add another.</p>
             ))}
         </div>
+        {busy && <Slow>The bank is waking up. This saves as soon as it&apos;s ready.</Slow>}
         <h2>Sign in as bank staff</h2>
         <p className="soft">Review suspicious accounts and check the books.</p>
         <div className="people">

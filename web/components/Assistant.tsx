@@ -2,18 +2,11 @@
 
 import { useState } from "react";
 
-import demo from "@/data/demo.json";
+import questions from "@/data/questions.json";
 import { type Answer, ask } from "@/lib/api";
 import { table } from "@/lib/format";
 import { useCall } from "@/lib/useCall";
 import { Problem, Title, Wait } from "./Frame";
-
-const EXAMPLES = [
-  `How many payments did ${demo.cases[3].holder} send, in each currency?`,
-  "Which 3 currencies had the most payments?",
-  "What was the largest US dollar payment made by cheque?",
-  "Which account received the most payments?",
-];
 
 export function Assistant() {
   const [text, setText] = useState("");
@@ -52,7 +45,7 @@ export function Assistant() {
         </button>
       </form>
       <div className="chips">
-        {EXAMPLES.map((q) => (
+        {questions.map((q) => (
           <button key={q} type="button" className="btn" disabled={status === "busy"} onClick={() => go(q)}>
             {q}
           </button>

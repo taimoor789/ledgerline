@@ -7,25 +7,28 @@ import { useRef, useState } from "react";
 import { addSavings, ApiError, type Customer } from "@/lib/api";
 import { useBank } from "@/lib/bank";
 import { usd } from "@/lib/format";
+import { resolve } from "@/lib/starter";
+import { nextTone } from "@/lib/tone";
 import { Engraving, Icon } from "./Art";
-import { Avatar, CustomerFrame, Problem, Title, tone } from "./Frame";
+import { Avatar, CustomerFrame, Ending, Problem, Slow, Title, toneOf } from "./Frame";
 import { Payments } from "./Payments";
 
 export function Accounts() {
   const id = Number(useSearchParams().get("customer"));
   return (
-    <CustomerFrame tab="home" find={(all) => all.find((c) => c.id === id)}>
-      {(customer) => <Overview key={customer.id} customer={customer} />}
+    <CustomerFrame tab="home" find={(all, real) => all.find((c) => c.id === real(id))}>
+      {(customer) => <Overview key={id} customer={customer} />}
     </CustomerFrame>
   );
 }
 
 function Overview({ customer }: { customer: Customer }) {
   const { bank } = useBank();
+  const tone = toneOf(bank!.customers, customer.id);
   const total = customer.accounts.reduce((sum, a) => sum + a.balance, 0);
   const others = [
-    ...bank!.customers.filter((c) => c.id !== customer.id).map((c) => ({ id: c.accounts[0].id, name: c.name })),
-    ...bank!.payees,
+    ...bank!.customers.filter((c) => c.id !== customer.id).map((c) => ({ id: c.accounts[0].id, name: c.name, color: toneOf(bank!.customers, c.id) })),
+    ...bank!.payees.map((p) => ({ ...p, color: "pale" })),
   ];
   return (
     <>
@@ -43,11 +46,11 @@ function Overview({ customer }: { customer: Customer }) {
       </div>
       <div className="accts">
         {customer.accounts.map((a, i) => (
-          <Link key={a.id} className={`acct ${tone(customer.name, i)}`} href={`/account/?id=${a.id}`}>
+          <Link key={a.id} className={`acct ${i ? nextTone(tone) : tone}`} href={`/account/?id=${a.id}`}>
             <Engraving seed={`${customer.name}${a.kind}`} />
             <span>
               <strong>{a.label}</strong>
-              <span className="small">Ending {a.last_four}</span>
+              <span className="small"><Ending of={a.last_four} /></span>
             </span>
             <span className="bal">{usd(a.balance)}</span>
           </Link>
@@ -64,7 +67,7 @@ function Overview({ customer }: { customer: Customer }) {
           <div className="payees">
             {others.map((o) => (
               <Link key={o.id} href={`/send/?customer=${customer.id}&to=${o.id}`}>
-                <Avatar name={o.name} />
+                <Avatar name={o.name} color={o.color} />
                 <span className="cut">{o.name}</span>
               </Link>
             ))}
@@ -76,7 +79,7 @@ function Overview({ customer }: { customer: Customer }) {
 }
 
 function AddSavings({ customer }: { customer: Customer }) {
-  const { token, refresh } = useBank();
+  const { open, refresh } = useBank();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const key = useRef<string>(null);
@@ -85,7 +88,8 @@ function AddSavings({ customer }: { customer: Customer }) {
     setProblem(null);
     key.current ??= crypto.randomUUID();
     try {
-      await addSavings(token!, key.current, customer.id);
+      const { token, bank } = await open();
+      await addSavings(token, key.current, resolve(bank, customer.id));
       await refresh();
     } catch (e) {
       // Nothing came back, so it may have worked: keep the key.
@@ -101,6 +105,7 @@ function AddSavings({ customer }: { customer: Customer }) {
         <span>{busy ? "Opening savings" : "Add savings"}</span>
         <span className="small">Starts at $0.00</span>
       </button>
+      {busy && <Slow>The bank is waking up. The account opens as soon as it&apos;s ready.</Slow>}
       {problem && <Problem>{problem}</Problem>}
     </div>
   );

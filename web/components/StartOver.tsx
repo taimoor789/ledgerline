@@ -6,8 +6,8 @@ import { useBank } from "@/lib/bank";
 
 export function StartOver() {
   const router = useRouter();
-  const { status, startOver } = useBank();
-  if (status === "none" || status === "loading") return null;
+  const { token, startOver } = useBank();
+  if (!token) return null;
   return (
     <p style={{ marginTop: "1rem" }}>
       <button

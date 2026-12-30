@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from ledgerline.bank import names, practice
+from ledgerline.bank import names, practice, starter
 
 
 def test_names_are_unique_and_repeatable() -> None:
@@ -27,3 +29,8 @@ def test_the_starting_history_never_overdraws() -> None:
         if target in balance:
             balance[target] += amount
     assert balance == practice.BALANCES
+
+
+def test_the_site_ships_the_current_starting_bank() -> None:
+    path = Path(__file__).parents[2] / "web/data/starter.json"
+    assert path.read_text(encoding="utf-8") == starter.written()

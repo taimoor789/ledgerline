@@ -8,12 +8,16 @@ import demo from "@/data/demo.json";
 import type { Customer } from "@/lib/api";
 import { useBank } from "@/lib/bank";
 import { initials } from "@/lib/format";
+import { resolve } from "@/lib/starter";
+import { tones } from "@/lib/tone";
 import { Icon, type IconName, Mark } from "./Art";
 
-const TONES = ["", "plum", "ochre"];
-// The same name always gets the same color. The shift sets a second account apart.
-export const tone = (name: string, shift = 0) =>
-  TONES[([...name].reduce((sum, c) => sum + c.codePointAt(0)!, 0) + shift) % TONES.length];
+export const toneOf = (customers: Customer[], id: number) =>
+  tones(customers.map((c) => c.name))[customers.findIndex((c) => c.id === id)];
+
+// The digits come with the real account, a moment after a new bank first shows.
+export const ending = (lastFour: string) => `ending ${lastFour || "····"}`;
+export const Ending = ({ of }: { of: string }) => <>{ending(of).replace("e", "E")}</>;
 
 export const Brand = () => (
   <Link className="brand" href="/">
@@ -67,6 +71,20 @@ export function Wait({ rows = 3, children }: { rows?: number; children?: string 
   );
 }
 
+// Shown only if a change is taking long, which means the API was asleep.
+export function Slow({ children }: { children: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 2500);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <p className="soft" role="status" style={{ marginTop: ".75rem" }}>
+      {slow && children}
+    </p>
+  );
+}
+
 export function Problem({ children, retry }: { children: React.ReactNode; retry?: () => void }) {
   return (
     <div className="note" role="alert">
@@ -105,11 +123,12 @@ export function CustomerFrame({
   children,
 }: {
   tab: "home" | "send";
-  find: (customers: Customer[]) => Customer | undefined;
-  children: (customer: Customer) => React.ReactNode;
+  find: (customers: Customer[], real: (id: number) => number) => Customer | undefined;
+  children: (customer: Customer, real: (id: number) => number) => React.ReactNode;
 }) {
   const { status, bank, error, refresh } = useBank();
-  const customer = bank ? find(bank.customers) : undefined;
+  const real = (id: number) => (bank ? resolve(bank, id) : id);
+  const customer = bank ? find(bank.customers, real) : undefined;
   const tabs: [string, IconName, string, string][] = customer
     ? [
         ["home", "home", "Accounts", `/accounts/?customer=${customer.id}`],
@@ -133,7 +152,7 @@ export function CustomerFrame({
             {customer && (
               <>
                 <span className="name">{customer.name}</span>
-                <Avatar name={customer.name} color={tone(customer.name)} />
+                <Avatar name={customer.name} color={toneOf(bank!.customers, customer.id)} />
               </>
             )}
             <Link href="/">Sign out</Link>
@@ -142,7 +161,7 @@ export function CustomerFrame({
       </header>
       <main id="main" className="page">
         {customer ? (
-          children(customer)
+          children(customer, real)
         ) : status === "loading" ? (
           <Wait />
         ) : status === "failed" ? (

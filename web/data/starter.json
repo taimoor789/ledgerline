@@ -1,0 +1,413 @@
+{
+ "bank": {
+  "customers": [
+   {
+    "id": -1,
+    "name": "Maya Okafor",
+    "kind": "personal",
+    "accounts": [
+     {
+      "id": -11,
+      "kind": "checking",
+      "label": "Everyday checking",
+      "last_four": "",
+      "balance": 328417
+     },
+     {
+      "id": -12,
+      "kind": "savings",
+      "label": "Savings",
+      "last_four": "",
+      "balance": 1265000
+     }
+    ]
+   },
+   {
+    "id": -2,
+    "name": "Tomás Reyes",
+    "kind": "personal",
+    "accounts": [
+     {
+      "id": -13,
+      "kind": "checking",
+      "label": "Everyday checking",
+      "last_four": "",
+      "balance": 91240
+     }
+    ]
+   },
+   {
+    "id": -3,
+    "name": "Northgate Cycles",
+    "kind": "business",
+    "accounts": [
+     {
+      "id": -14,
+      "kind": "checking",
+      "label": "Business checking",
+      "last_four": "",
+      "balance": 4816255
+     },
+     {
+      "id": -15,
+      "kind": "savings",
+      "label": "Savings",
+      "last_four": "",
+      "balance": 1190000
+     }
+    ]
+   }
+  ],
+  "payees": [
+   {
+    "id": -31,
+    "name": "Elm Street Dental",
+    "last_four": ""
+   },
+   {
+    "id": -32,
+    "name": "Hale Bicycle Parts",
+    "last_four": ""
+   },
+   {
+    "id": -33,
+    "name": "Riverside Lettings",
+    "last_four": ""
+   }
+  ],
+  "decisions": {},
+  "max_customers": 6
+ },
+ "payments": [
+  {
+   "id": -30,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 1,
+   "time": "09:12",
+   "name": "Corner Bakery",
+   "note": "Card payment",
+   "amount": -1185,
+   "balance": 328417
+  },
+  {
+   "id": -29,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 3,
+   "time": "18:40",
+   "name": "Greenleaf Market",
+   "note": "Card payment",
+   "amount": -8632,
+   "balance": 329602
+  },
+  {
+   "id": -28,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 3,
+   "time": "16:30",
+   "name": "Card sales",
+   "note": "Daily total",
+   "amount": 231840,
+   "balance": 4816255
+  },
+  {
+   "id": -27,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 3,
+   "time": "11:05",
+   "name": "Tomás Reyes",
+   "note": "Concert tickets",
+   "amount": 6400,
+   "balance": 338234
+  },
+  {
+   "id": -26,
+   "entry_id": 0,
+   "account_id": -13,
+   "days_ago": 3,
+   "time": "11:05",
+   "name": "Maya Okafor",
+   "note": "Concert tickets",
+   "amount": -6400,
+   "balance": 91240
+  },
+  {
+   "id": -25,
+   "entry_id": 0,
+   "account_id": -13,
+   "days_ago": 4,
+   "time": "17:48",
+   "name": "Greenleaf Market",
+   "note": "Card payment",
+   "amount": -4219,
+   "balance": 97640
+  },
+  {
+   "id": -24,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 4,
+   "time": "16:30",
+   "name": "Card sales",
+   "note": "Daily total",
+   "amount": 187425,
+   "balance": 4584415
+  },
+  {
+   "id": -23,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 4,
+   "time": "08:15",
+   "name": "Metro Transit",
+   "note": "Card payment",
+   "amount": -275,
+   "balance": 331834
+  },
+  {
+   "id": -22,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 5,
+   "time": "09:00",
+   "name": "Harbor Design Studio",
+   "note": "Salary",
+   "amount": 312000,
+   "balance": 332109
+  },
+  {
+   "id": -21,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 7,
+   "time": "14:31",
+   "name": "Maya Okafor",
+   "note": "Brake service",
+   "amount": 9500,
+   "balance": 4396990
+  },
+  {
+   "id": -20,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 7,
+   "time": "14:31",
+   "name": "Northgate Cycles",
+   "note": "Brake service",
+   "amount": -9500,
+   "balance": 20109
+  },
+  {
+   "id": -19,
+   "entry_id": 0,
+   "account_id": -13,
+   "days_ago": 8,
+   "time": "09:00",
+   "name": "Northgate Cycles",
+   "note": "Wages",
+   "amount": 48000,
+   "balance": 101859
+  },
+  {
+   "id": -18,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 8,
+   "time": "09:00",
+   "name": "Tomás Reyes",
+   "note": "Wages",
+   "amount": -48000,
+   "balance": 4387490
+  },
+  {
+   "id": -17,
+   "entry_id": 0,
+   "account_id": -12,
+   "days_ago": 9,
+   "time": "07:00",
+   "name": "Everyday checking",
+   "note": "Monthly saving",
+   "amount": 40000,
+   "balance": 1265000
+  },
+  {
+   "id": -16,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 9,
+   "time": "07:00",
+   "name": "Savings",
+   "note": "Monthly saving",
+   "amount": -40000,
+   "balance": 29609
+  },
+  {
+   "id": -15,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 10,
+   "time": "13:14",
+   "name": "Hale Bicycle Parts",
+   "note": "Invoice 2081",
+   "amount": -362210,
+   "balance": 4435490
+  },
+  {
+   "id": -14,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 12,
+   "time": "10:22",
+   "name": "City Power & Water",
+   "note": "Bill payment",
+   "amount": -13418,
+   "balance": 69609
+  },
+  {
+   "id": -13,
+   "entry_id": 0,
+   "account_id": -15,
+   "days_ago": 27,
+   "time": "08:05",
+   "name": "Business checking",
+   "note": "Monthly saving",
+   "amount": 170000,
+   "balance": 1190000
+  },
+  {
+   "id": -12,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 27,
+   "time": "08:05",
+   "name": "Savings",
+   "note": "Monthly saving",
+   "amount": -170000,
+   "balance": 4797700
+  },
+  {
+   "id": -11,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 27,
+   "time": "08:02",
+   "name": "Riverside Lettings",
+   "note": "Shop rent",
+   "amount": -420000,
+   "balance": 4967700
+  },
+  {
+   "id": -10,
+   "entry_id": 0,
+   "account_id": -13,
+   "days_ago": 27,
+   "time": "08:01",
+   "name": "Riverside Lettings",
+   "note": "Monthly rent",
+   "amount": -98000,
+   "balance": 53859
+  },
+  {
+   "id": -9,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 27,
+   "time": "08:00",
+   "name": "Riverside Lettings",
+   "note": "Monthly rent",
+   "amount": -165000,
+   "balance": 83027
+  },
+  {
+   "id": -8,
+   "entry_id": 0,
+   "account_id": -12,
+   "days_ago": 28,
+   "time": "23:55",
+   "name": "Ledgerline",
+   "note": "Interest",
+   "amount": 3104,
+   "balance": 1225000
+  },
+  {
+   "id": -7,
+   "entry_id": 0,
+   "account_id": -12,
+   "days_ago": 38,
+   "time": "07:00",
+   "name": "Everyday checking",
+   "note": "Monthly saving",
+   "amount": 40000,
+   "balance": 1221896
+  },
+  {
+   "id": -6,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 38,
+   "time": "07:00",
+   "name": "Savings",
+   "note": "Monthly saving",
+   "amount": -40000,
+   "balance": 248027
+  },
+  {
+   "id": -5,
+   "entry_id": 0,
+   "account_id": -15,
+   "days_ago": 60,
+   "time": "09:00",
+   "name": "Ledgerline",
+   "note": "Opening deposit",
+   "amount": 1020000,
+   "balance": 1020000
+  },
+  {
+   "id": -4,
+   "entry_id": 0,
+   "account_id": -14,
+   "days_ago": 60,
+   "time": "09:00",
+   "name": "Ledgerline",
+   "note": "Opening deposit",
+   "amount": 5387700,
+   "balance": 5387700
+  },
+  {
+   "id": -3,
+   "entry_id": 0,
+   "account_id": -13,
+   "days_ago": 60,
+   "time": "09:00",
+   "name": "Ledgerline",
+   "note": "Opening deposit",
+   "amount": 151859,
+   "balance": 151859
+  },
+  {
+   "id": -2,
+   "entry_id": 0,
+   "account_id": -12,
+   "days_ago": 60,
+   "time": "09:00",
+   "name": "Ledgerline",
+   "note": "Opening deposit",
+   "amount": 1181896,
+   "balance": 1181896
+  },
+  {
+   "id": -1,
+   "entry_id": 0,
+   "account_id": -11,
+   "days_ago": 60,
+   "time": "09:00",
+   "name": "Ledgerline",
+   "note": "Opening deposit",
+   "amount": 288027,
+   "balance": 288027
+  }
+ ]
+}

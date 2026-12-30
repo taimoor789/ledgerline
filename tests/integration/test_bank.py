@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import asyncpg
@@ -12,6 +13,7 @@ from ledgerline.agent.ratelimit import Rates
 from ledgerline.api.app import create_app
 from ledgerline.api.routes import bank as routes
 from ledgerline.bank import practice
+from ledgerline.bank.starter import starter
 from ledgerline.config import Settings
 from ledgerline.ledger.concurrency import Strategy
 from ledgerline.ledger.consistency import find_violations
@@ -321,3 +323,45 @@ async def test_the_agent_cannot_see_the_bank_schema(agent_pool: asyncpg.Pool) ->
     for table in ("holders", "customers", "visitors"):
         with pytest.raises(asyncpg.InsufficientPrivilegeError):
             await agent_pool.fetch(f"SELECT * FROM bank.{table}")
+
+
+async def test_the_site_shows_the_same_bank_before_the_real_one_opens(
+    site: httpx.AsyncClient,
+) -> None:
+    today = datetime.now(UTC).date()
+    visitor = await arrive(site)
+    real, shown = visitor.opened, starter()
+
+    def bank(b: dict[str, Any]) -> Any:
+        return (
+            [
+                (
+                    c["name"],
+                    c["kind"],
+                    [(a["kind"], a["label"], a["balance"]) for a in c["accounts"]],
+                )
+                for c in b["customers"]
+            ],
+            [p["name"] for p in b["payees"]],
+            b["decisions"],
+            b["max_customers"],
+        )
+
+    assert bank(real) == bank(shown["bank"])
+    for mine, theirs in zip(shown["bank"]["customers"], real["customers"], strict=True):
+        ids = {a["id"]: b["id"] for a, b in zip(mine["accounts"], theirs["accounts"], strict=True)}
+        expected = [
+            (
+                ids[p["account_id"]],
+                f"{today - timedelta(days=p['days_ago'])}T{p['time']}:00+00:00",
+                p["name"],
+                p["note"],
+                p["amount"],
+                p["balance"],
+            )
+            for p in shown["payments"]
+            if p["account_id"] in ids
+        ]
+        got = await visitor.payments(theirs["id"], limit=100)
+        fields = ("account_id", "at", "name", "note", "amount", "balance")
+        assert [tuple(p[f] for f in fields) for p in got["items"]] == expected

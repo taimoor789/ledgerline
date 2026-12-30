@@ -11,7 +11,7 @@ import { type Case, reason, TAGS, VERDICTS } from "@/lib/cases";
 import { labels, nameAccounts } from "@/lib/format";
 import { useCall } from "@/lib/useCall";
 import { Icon } from "./Art";
-import { Problem, Title, Wait } from "./Frame";
+import { Problem, Slow, Title, Wait } from "./Frame";
 import { MoneyMap } from "./MoneyMap";
 
 export function CaseView() {
@@ -120,7 +120,7 @@ function Decide({ account, decision }: { account: number; decision: Decision }) 
     setProblem(null);
     try {
       const { token } = await open();
-      update(await decide(token, account, choice));
+      update(token, await decide(token, account, choice));
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     }
@@ -148,6 +148,7 @@ function Decide({ account, decision }: { account: number; decision: Decision }) 
           </>
         )}
       </div>
+      {busy && <Slow>The bank is waking up. This saves as soon as it&apos;s ready.</Slow>}
       {problem && <Problem>{problem}</Problem>}
     </section>
   );
